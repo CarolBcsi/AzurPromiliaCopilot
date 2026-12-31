@@ -33,7 +33,7 @@ def _active(ui):
     # show its treasure objective, including seven with the shared header.
     return not ui.appear(MG_STRONGHOLD_TREASURE) and (
         ui._mg_is_challenge_hud() or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83)
-        or ui.appear(MG_SUBMAP_RESTART, similarity=.78))
+        or ui.appear(MG_SUBMAP_RESTART))
 
 
 def _position(ui):
@@ -180,7 +180,9 @@ def start_trail(ui, spec, starter):
     row = _read_entry(ui, spec, start, 2.)
     if row is not None:
         return row
-    if not safe_sprite_action(ui, start):
+    # A plate too young, or a sign of a special one: also far up the meadow, nobody knows how far the throw goes on. The
+    # Lv.12 加多利 of 12-15 is no reason, it is there for long and nothing is above it
+    if ui.field_cast_held() or not safe_sprite_action(ui, start):
         return SKIP
     # PL10114: the first successful prompt appeared two seconds after the
     # follower landed. Never repeat the cast when there is no response.

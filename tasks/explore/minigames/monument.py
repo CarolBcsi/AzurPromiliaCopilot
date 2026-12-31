@@ -315,7 +315,7 @@ class MonumentSquare:
 
     def _active(self):
         # The white heading loses contrast on a pale sky. The cyan restart link stays readable.
-        return (self.ui.appear(MG_SUBMAP_RESTART, similarity=0.78)
+        return (self.ui.appear(MG_SUBMAP_RESTART)
                 or self.ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.70))
 
     def _row(self, actions, *, click=False, push=None):

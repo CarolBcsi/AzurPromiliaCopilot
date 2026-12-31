@@ -86,7 +86,7 @@ LEVEL_PAGE_1 = Asset(
 # The level page with II 启之星泉 selected
 LEVEL_PAGE_2 = Asset(
     path=_path_, name='LEVEL_PAGE_2',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(596, 200, 688, 223), color=(121, 164, 199)
@@ -169,6 +169,7 @@ TRIAL_AUTO_EXIT = Asset(
     path=_path_, name='TRIAL_AUTO_EXIT',
     search=(500, 20, 800, 58),
     match=Template.match_template_luma,
+    similarity=0.68,
     template=lambda: (
         Template(
             area=(611, 31, 698, 46), color=(160, 166, 179)

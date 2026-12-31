@@ -980,13 +980,13 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     Main loop
     """
 
-    def combat(self, cost, limit=0, reserve=0, claim=True):
+    def combat(self, cost, limit=None, reserve=0, claim=True):
         """
         Run the stage whose ready page is on screen.
 
         Args:
             cost (int): Stamina (or tickets) one claim costs, 0 for a free stage
-            limit (int): Runs wanted, 0 for as many as the stamina allows
+            limit (int | None): Runs wanted, None for as many as the stamina allows. A rest of 0 is no run
             reserve (int): Stamina to keep
             claim (bool): False to leave every chest (no cost, no reward)
 
@@ -997,10 +997,10 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             in: ready page (or setup page) of the stage
             out: ready page, or wherever the game goes after a defeat (see combat_defeated)
         """
-        if not claim and not limit:
+        if not claim and limit is None:
             limit = 1
         self.combat_cost = cost
-        self.combat_limit = limit
+        self.combat_limit = limit or 0
         self.combat_reserve = reserve
         self.combat_claim = claim
         self.combat_done = 0
@@ -1009,6 +1009,9 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         self.combat_defeated = False
         self.combat_result = None
         self.combat_cleared_by_hand = False
+        if limit is not None and limit <= 0:
+            logger.info('Combat: no run left to do')
+            return 0
 
         while 1:
             logger.hr('Combat', level=2)

@@ -80,6 +80,11 @@ NAME_MIDDLE_JP = {True: -14.9}
 NAME_GLYPH = 7.5
 NAME_GLYPH_JP = 6.5
 NAME_WIDE = 3.
+# A 珍迹 plate on JP, 62 of 12-29: the name was up to 5 wider than that, the size of a plate is known in steps of 1.15
+# only, and -1.6 to .4 off the middle where the icon was not proven. A tag shown makes it 19.5 wider. A tag hidden moves
+# it by 9.7, or by 4.6 if there was no icon at all, and one half hidden by 3.2 at least with two glyphs more
+NAME_WIDE_RARE = 5.
+NAME_OFF_ICON_RARE = 1.
 # Flowers and the text of a tracker beside the name are white strokes too and make the line wider: then the glyphs of
 # the name alone tell where it stands, on 23 of the 32 plates refused for the place at 12-25 19:23. Middle of the first
 # and the last one, how far it may be off as NAME_OFF_LEFT and NAME_OFF: on 357 plates that were read -3.3 to 2.6, half
@@ -139,9 +144,10 @@ WORD_ROOM = (6, 5)
 # The word is read this far around its middle
 WORD_REACH = (55, 22)
 # It comes a moment after its plate: twice a 星彩 one had none, and .5 and .7 s later it had (12-23 17:31 and 17:32).
-# The picture before those shows no plate yet, so it took 1.2 and 1.4 s at most. Every plate is looked at that long
-# before the first hit
-WORD_SECONDS = 1.5
+# The picture before those shows no plate yet, so it took 1.2 and 1.4 s at most, and up to about 1.5 s on the JP one of
+# 12-28 14:35. Every plate is there for that long before anything is struck (plate_ages.py), with room until one is
+# filmed at a high rate
+WORD_SECONDS = 2.
 # Buttons and pictures of the world HUD, what stands behind them is not seen: map, scan, menu, team, card, fight
 WORD_HUD = ((0, 0, 245, 205), (275, 22, 332, 78), (680, 22, 1255, 78), (1090, 120, 1255, 312), (1170, 350, 1240, 412),
             (800, 350, 1240, 690))
@@ -461,7 +467,7 @@ def _is_word_like(image, x, y, scale):
                 or (white[word] > 200).mean() >= WORD_LIGHT)
 
 
-def plate_reading(image, plate, names):
+def plate_reading(image, plate, names, rare=False):
     """
     The species of a plate that surely names an ordinary kibo. A name stands in the middle of its plate, so 「异色」 or
     「星彩」 before it makes the line two glyphs wider, and one glyph off the middle if something hides them: the line
@@ -473,6 +479,8 @@ def plate_reading(image, plate, names):
         image: Screenshot, RGB
         plate (KiboPlate):
         names (dict[str, int]): {name: species id} of every species
+        rare (bool): For a 珍迹 kibo instead, one without any word: 'special' is a tag or SPECIAL then, and every other
+            species is 'other'
 
     Returns:
         tuple[int, str, str]: KiboSpecies id, 0 if it is not sure, the text read, and why it is not sure: 'size',
@@ -490,17 +498,22 @@ def plate_reading(image, plate, names):
     text, name, fit, behind, before = OcrPlateSpecies(box, plate.scale).ocr_among(image, names)
     if fit < NAME_FIT or before < NAME_SURE:
         return 0, text, 'text'
-    if name not in names or names[name] in RARE_SPECIES:
+    if name not in names or not rare and names[name] in RARE_SPECIES:
         return 0, name, 'special'
+    if rare and names[name] not in RARE_SPECIES:
+        return 0, name, 'other'
     if behind > NAME_OFF_TEXT + NAME_BEHIND.get(name, 0):
         return 0, text, 'text'
     jp = game_lang() == 'jp'
-    if jp and (not sure or name_of(text, names, names) != names[name]):
+    rare = rare and jp
+    if jp and (not sure and not rare or name_of(text, names, names) != names[name]):
         # On JP the text read has to say the same, there are too few plates of it to do without
         return 0, name, 'text'
     glyph = NAME_GLYPH_JP if jp else NAME_GLYPH
     left = NAME_OFF if jp else NAME_OFF_LEFT
-    if (not (-left <= off <= (NAME_OFF if sure else NAME_OFF_ICON) and abs(width - len(name) * glyph) <= NAME_WIDE)
+    right = NAME_OFF if sure else NAME_OFF_ICON_RARE if rare else NAME_OFF_ICON
+    if (not (-left <= off <= right
+             and -NAME_WIDE <= width - len(name) * glyph <= (NAME_WIDE_RARE if rare else NAME_WIDE))
             and not _is_name_in_place(image, plate, box, text, name, middle, sure)):
         logger.info(f'Plate {name}: {width:.0f} wide, {off:+.1f} off the middle, icon proven: {sure}, something may '
                     f'stand before the name')
@@ -528,6 +541,17 @@ def plate_ordinary(image, plate):
         tuple[str, str]: The text read, and why it does not surely name an ordinary kibo, '' if it does
     """
     return plate_reading(image, plate, _kibo_names(game_lang()))[1:]
+
+
+def plate_rare(image, plate):
+    """
+    plate_reading() of a 珍迹 kibo, before it is hit.
+
+    Returns:
+        tuple[str, str]: The text read, and why it is no plain 珍迹 one for sure, '' if it is. 'special' and 'other' are
+            sure, too: a tag or SPECIAL was read, or another species
+    """
+    return plate_reading(image, plate, _kibo_names(game_lang()), rare=True)[1:]
 
 
 def is_kibo_name(name):

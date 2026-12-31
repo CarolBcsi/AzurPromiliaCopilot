@@ -1270,7 +1270,8 @@ class TestFarmClocksAndShiny:
         monkeypatch.setattr(kibo, 'farm_plates_plain', lambda names, first=False: [plain])
         # The first attack ends it
         monkeypatch.setattr(kibo, 'farm_special_near', lambda: bool(attacks))
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near, **kw: [EnemyBar(600, 300, 60, 6)])
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars',
+                            lambda image, near=False, **kw: [EnemyBar(600, 300, 60, 6)])
         monkeypatch.setattr(kibo, 'farm_kill_plates', lambda: [])
         monkeypatch.setattr(kibo, 'special_clear_scan', lambda: True)
         spot = FarmSpot(key='fight:x', kind='fight', species=KiboSpecies.find(500043), plane=100000,
@@ -1340,7 +1341,7 @@ class Hunt:
         monkeypatch.setattr('tasks.combat.field.guard_missed', self.overlooked)
         monkeypatch.setattr('tasks.combat.field.save_frame', lambda *args, **kwargs: '')
         monkeypatch.setattr('tasks.combat.field.plate_scale', lambda image, plate: plate.scale)
-        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near, riding=False: self.bars)
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image, near=False, riding=False: self.bars)
         # The one at the top is read as nothing, its name is cut off
         monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: '' if plate is self.TOP else '小浮蝶')
         monkeypatch.setattr('tasks.kibo.shiny.plate_name_width', lambda image, plate: 36)
@@ -1356,6 +1357,7 @@ class Hunt:
         self.now += 1.
         if self.looks:
             self.plates, self.bars = self.looks.pop(0)
+        self.kibo.device.image = self.kibo.device.image.copy()
         return self.kibo.device.image
 
     def levels(self, image, area=(100, 40, 1180, 640), known=(), fine=False):
@@ -1375,6 +1377,9 @@ class Hunt:
 
 
 PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
+# Three looks, and until its plate is there for WORD_SECONDS both before the lock-on and after it. The picture from
+# before the tap does not count for that. The last of them is the one of the first strike
+AGED = [PLAIN] * 8
 
 
 @pytest.mark.parametrize('stars, result, done', [
@@ -1384,7 +1389,7 @@ PLAIN, BARE, GONE = ([Hunt.PLATE], []), ([], [Hunt.BAR]), ([], [])
     # Another one without a plate is locked on each time, or the star is not found: a card
     ([(900, 300)] * 9, 'unsure', ['scan'] + ['lock'] * 5), ([None] * 9, 'unsure', ['scan'] + ['lock'] * 5)])
 def test_what_is_locked_on_is_the_kibo_that_was_read(monkeypatch, stars, result, done):
-    hunt = Hunt(monkeypatch, [PLAIN] * 8 + [BARE] * 3 + [GONE] * 6)
+    hunt = Hunt(monkeypatch, [PLAIN] * 30 + [BARE] * 3 + [GONE] * 6)
     star = [None]
     monkeypatch.setattr(farm_module, 'is_lockon_active', lambda image: True)
     monkeypatch.setattr(farm_module, 'lock_star', lambda image: star[0])
@@ -1406,7 +1411,7 @@ def test_what_is_locked_on_is_the_kibo_that_was_read(monkeypatch, stars, result,
 
 
 def test_a_plain_kibo_is_struck_until_it_is_gone(monkeypatch):
-    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 3 + [GONE] * 6)
+    hunt = Hunt(monkeypatch, [*AGED, PLAIN] + [BARE] * 3 + [GONE] * 6)
     hunt.kibo._special_clear = before = (900., 100000, (0., 0.))
     assert hunt.kill() == 'killed' and hunt.done[:2] == ['scan', 'lock'] and hunt.done.count('strike') == 5
     # The scan was for this one alone
@@ -1423,7 +1428,7 @@ def test_a_plate_at_the_very_top_bars_the_strike_and_the_next_visit(monkeypatch)
     hunt.now += 10.
     assert hunt.kill() == 'unsure' and hunt.done == [] and hunt.now <= at + 12.
     hunt.now += 10.
-    hunt.looks = [PLAIN] * 4 + [BARE] + [GONE] * 6
+    hunt.looks = [*AGED, PLAIN] + [BARE] + [GONE] * 6
     assert hunt.kill() == 'killed'
 
 
@@ -1442,7 +1447,7 @@ def test_a_plate_not_read_on_the_look_round_bars_the_strike(monkeypatch):
     (KiboPlate(icon=(400, 194), similarity=.8, scale=1.2, level=True), '小浮蝶', False),
 ])
 def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, text, held):
-    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 3 + [GONE] * 6)
+    hunt = Hunt(monkeypatch, [*AGED, PLAIN] + [BARE] * 3 + [GONE] * 6)
     hunt.missed = [plate]
     monkeypatch.setattr('tasks.kibo.shiny.plate_name', lambda image, plate: text if plate in hunt.missed else '小浮蝶')
     assert hunt.kill() == ('unsure' if held else 'killed')
@@ -1451,15 +1456,15 @@ def test_a_plate_that_was_overlooked_only_bars_the_strike(monkeypatch, plate, te
 
 
 def test_a_plate_that_was_overlooked_stops_the_bout(monkeypatch):
-    hunt = Hunt(monkeypatch, [PLAIN] * 4 + [BARE] * 9)
-    hunt.missed, hunt.missed_from = [Hunt.TOP], 1007.
+    hunt = Hunt(monkeypatch, [*AGED, PLAIN] + [BARE] * 9)
+    hunt.missed, hunt.missed_from = [Hunt.TOP], 1012.
     assert hunt.kill() == 'unsure' and hunt.done.count('strike') == 4
-    assert hunt.kibo.kibo_unread_at == hunt.now == 1007.
+    assert hunt.kibo.kibo_unread_at == hunt.now == 1012.
 
 
 def test_the_bar_of_a_plain_one_that_was_overlooked_is_not_struck(monkeypatch):
     # The blow hit the one beside it that only the last look found, though it reads plain
-    hunt = Hunt(monkeypatch, [PLAIN, ([Hunt.PLATE], []), ([], [EnemyBar(200, 280, 60, 6)])])
+    hunt = Hunt(monkeypatch, [*AGED, ([], [EnemyBar(200, 280, 60, 6)])])
     hunt.missed = [KiboPlate(icon=(240, 300), similarity=.8, level=True)]
     assert hunt.kill() == 'unsure' and hunt.done.count('strike') <= 2
 
@@ -1473,7 +1478,7 @@ def test_no_strike_without_a_scan_that_saw_nothing(monkeypatch, scan, lang, done
 def test_one_of_two_plain_ones_is_struck_beside_the_other(monkeypatch):
     two, one = ([Hunt.PLATE, Hunt.BESIDE], []), ([Hunt.BESIDE], [Hunt.BAR])
     # Its bar came where its plate went. Once it is gone the other one is as good
-    hunt = Hunt(monkeypatch, [two] * 4 + [one] * 3 + [([], [])] * 6)
+    hunt = Hunt(monkeypatch, [two] * 9 + [one] * 3 + [([], [])] * 6)
     assert hunt.kill() == 'killed' and hunt.done.count('strike') == 5
 
 
@@ -1492,8 +1497,7 @@ def test_one_of_two_plain_ones_is_struck_beside_the_other(monkeypatch):
     ([PLAIN, ([], [EnemyBar(200, 280, 60, 6)])], 2),
 ])
 def test_only_the_bar_of_the_one_that_was_read(monkeypatch, looks, strikes):
-    # Three looks before the lock-on, the last of them is the first of the bout
-    hunt = Hunt(monkeypatch, [PLAIN] * 3 + looks)
+    hunt = Hunt(monkeypatch, AGED + looks)
     assert hunt.kill() == 'unsure' and hunt.done.count('strike') == strikes
 
 
@@ -1511,7 +1515,7 @@ def test_no_card_beside_a_name_that_was_read_as_special_once(monkeypatch):
     assert hunt.kill() == 'special' and hunt.done == ['scan']
 
 
-@pytest.mark.parametrize('since, strikes', [(0., 0), (1005., 2)])
+@pytest.mark.parametrize('since, strikes', [(0., 0), (1010., 2)])
 @pytest.mark.parametrize('text, word, handed', [
     ('小浮蝶', 'special', ('SPECIAL', True)), ('星云伊欧', 'special', ('SPECIAL', True)),
     ('星云伊欧', '', ('星云伊欧', False)), ('异色小浮蝶', '', ('异色小浮蝶', False)),
@@ -1564,3 +1568,19 @@ def test_hunt_catches_what_the_codex_lacks(monkeypatch, name, missing, done):
                         ('farm_wild_spot', lambda spot, **kw: 'caught')):
         monkeypatch.setattr(task, attr, value)
     assert task.farm_hunt_spot(spot) == done
+
+
+def test_a_plate_that_comes_up_before_the_first_strike(monkeypatch):
+    """Its word may still come. The view turned with the lock-on: what is there a second later was there before"""
+    beside = ([Hunt.PLATE, Hunt.BESIDE], [])
+    hunt = Hunt(monkeypatch, [PLAIN] * 6 + [beside] * 12)
+    assert hunt.kill() == 'unsure' and 'strike' not in hunt.done
+    # Between the two readings: waited for, then it is one more than on the first
+    hunt = Hunt(monkeypatch, [PLAIN] * 3 + [beside] * 12)
+    assert hunt.kill() == 'unsure' and hunt.done == ['scan']
+
+
+def test_no_first_strike_at_a_bar_beside_a_young_plate(monkeypatch):
+    # Something fights already, and a plate came up with the lock-on
+    hunt = Hunt(monkeypatch, [PLAIN] * 5 + [([Hunt.PLATE], [Hunt.BAR])] * 2 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 9)
+    assert hunt.kill() == 'unsure' and 'strike' not in hunt.done

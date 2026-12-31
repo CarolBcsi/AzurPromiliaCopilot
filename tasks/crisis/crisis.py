@@ -1115,7 +1115,8 @@ class Crisis(Combat):
                 logger.info('Reached the runs of today')
                 self.config.task_delay(server_update=True)
                 return
-            limit = max(self.config.Crisis.DailyRuns - self.config.CrisisRunsToday.Value, 0)
+            runs = self.config.Crisis.DailyRuns
+            limit = runs - self.config.CrisisRunsToday.Value if runs else None
         else:
             keys = self.ticket_get(currency=411)
             if keys is None:
@@ -1126,7 +1127,7 @@ class Crisis(Combat):
                 self.config.task_delay(server_update=True)
                 return
             if self.crisis_currency != 411:
-                limit = 0
+                limit = None
         if not self.crisis_tier_set(self.crisis_tier) or not self.crisis_stage_set(self.crisis_stage):
             logger.error(f'Crisis stage {self.crisis_stage.cn} not found, '
                          f'it may not be unlocked yet, please choose another one')
@@ -1135,13 +1136,13 @@ class Crisis(Combat):
             return
         done = self._crisis_combat(limit)
         runs = self.combat_claimed
-        # Each run without a chest ends the combat, the others start here again. A limit of 0 is all keys
-        while self._crisis_direct and (not limit or runs < limit) and not turn_stopped(self.config):
+        # Each run without a chest ends the combat, the others start here again. No limit is all keys
+        while self._crisis_direct and (limit is None or runs < limit) and not turn_stopped(self.config):
             if self.crisis_day_over():
                 break
             if not self.combat_reopen():
                 break
-            done += self._crisis_combat(limit and limit - runs)
+            done += self._crisis_combat(None if limit is None else limit - runs)
             runs += self.combat_claimed
         if done:
             self.combat_call_quests()

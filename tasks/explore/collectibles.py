@@ -34,7 +34,8 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from module.base.button import ClickButton
+from assets.explore.puzzle.asset import PUZZLE_READY
+from module.base.button import ClickButton, get_button
 from module.base.imread import imread
 from module.base.words import has_any_word, has_word, row_word
 from module.exception import SCHEDULER_ERRORS
@@ -43,7 +44,7 @@ from module.turns import TurnLimit, turn_delay, turn_found, turn_stopped
 from tasks.base.popup import PUZZLE_GRID_EDITOR_CLOSE
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_bar, is_boss_catchable
-from tasks.combat.field import FIELD_REFUSED, FieldCombat, FieldWorldGuard
+from tasks.combat.field import CAST_SECONDS, CAST_SECONDS_LATER, FIELD_REFUSED, FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
 from tasks.home.base import known_player_level
 from tasks.kibo.box_full import kibo_box_is_full
@@ -138,6 +139,10 @@ OVERLAY_BLANK_TAP = ClickButton((310, 615, 390, 655), name='OVERLAY_BLANK_TAP')
 # cream-yellow shutter disc on the right at (1170, 360); pressing the shutter actually completes `拍照点`.
 SCENIC_SHUTTER = ClickButton((1130, 320, 1210, 400), name='SCENIC_SHUTTER')
 OCR_SCENIC_VIEW = Ocr((550, 615, 730, 660), name='OCR_SCENIC_VIEW')
+# {place: visits in a row that ended without a cast because of what stands around}, as long as APC runs. What was there
+# that often stays there: from then on a visit only waits as long as a plate needs to get old enough
+PUZZLE_HELD = {}
+HELD_VISITS = 3
 # Map Kibo Puzzle live-calibrated controls (verified on 菜鸡喷泉 & 石壶嫩苗):
 # Standing within ~4 m lights up the Kibo skill slot at (970, 404) with a bright golden halo and shows the
 # bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
@@ -419,33 +424,17 @@ def is_scenic_camera_shutter(image) -> bool:
     return r >= 220.0 and g >= 200.0 and b >= 140.0 and (r - b) >= 25.0 and max_ch_std <= 25.0
 
 
-def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) -> bool:
+def is_puzzle_button_ready(image) -> bool:
     """
-    Detect the bright golden-yellow circular halo glowing around `KIBO_PUZZLE_BUTTON` center `(970, 404)`
-    when standing next to an unsolved `kibo_puzzle` / `spirit_puzzle` / `creature_puzzle`.
-    Requires golden pixels in all four quadrants of the ring so bright terrain cannot false-trigger.
-    Live-calibrated on 菜鸡喷泉 & 石壶嫩苗.
+    If the skill button shows the kibo of a puzzle in its ring of light, next to an unsolved `kibo_puzzle`,
+    `spirit_puzzle` or `creature_puzzle`.
+
+    Told by the kibo, 0.83 and more on 176 pictures, 0.50 and less on 6100 others. The light of the ring is added to the
+    scene: gold over sand, white over the sky, and the white ring of an ordinary skill over sand counted as gold.
     """
-    if image is None or getattr(image, 'ndim', 0) < 3:
+    if image is None or getattr(image, 'ndim', 0) < 3 or image.shape[0] < 460 or image.shape[1] < 1030:
         return False
-    if image.shape[0] < 460 or image.shape[1] < 1030:
-        return False
-    import cv2
-    crop = image[352:456, 918:1022]
-    hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
-    yy, xx = np.ogrid[:crop.shape[0], :crop.shape[1]]
-    dy = yy - 52
-    dx = xx - 52
-    dist2 = dx * dx + dy * dy
-    ring = (dist2 >= 30 ** 2) & (dist2 <= 48 ** 2)
-    gold = ring & (hsv[:, :, 0] >= 15) & (hsv[:, :, 0] <= 42) & (hsv[:, :, 1] >= 45) & (hsv[:, :, 2] >= 200)
-    if int(gold.sum()) < threshold:
-        return False
-    q1 = int((gold & (dx >= 0) & (dy < 0)).sum())
-    q2 = int((gold & (dx < 0) & (dy < 0)).sum())
-    q3 = int((gold & (dx < 0) & (dy >= 0)).sum())
-    q4 = int((gold & (dx >= 0) & (dy >= 0)).sum())
-    return min(q1, q2, q3, q4) >= quadrant_min
+    return bool(get_button(PUZZLE_READY).match(image))
 
 
 # 9-slot 奇波解谜网格 canonical element order populated by in-game 「一键装配」 (live-verified 2026-12-06):
@@ -4042,15 +4031,40 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return True
         return False
 
+    # If the last cast that was wanted on this visit was refused: the puzzle is as it was, not solved, not out of reach
+    _puzzle_refused = False
+    # Of this visit, a key of PUZZLE_HELD
+    _puzzle_place = None
+
+    def collect_puzzle(self, stop) -> str:
+        """
+        _collect_puzzle(), and how many visits in a row ended without a cast because of what stands around.
+        """
+        self._puzzle_refused, self._puzzle_place = False, tuple(round(value) for value in stop.position)
+        result = self._collect_puzzle(stop)
+        if result == SKIP and self._puzzle_refused:
+            PUZZLE_HELD[self._puzzle_place] = PUZZLE_HELD.get(self._puzzle_place, 0) + 1
+            logger.info(f'Puzzle at {self._puzzle_place}: no cast beside what stands there, '
+                        f'visit {PUZZLE_HELD[self._puzzle_place]}')
+        else:
+            PUZZLE_HELD.pop(self._puzzle_place, None)
+        return result
+
     def _puzzle_cast_refused(self, desc: str) -> bool:
         """
         A kibo skill for a puzzle hits what stands around it as well.
 
         Returns:
-            bool: True to cast nothing, enemies that may be special kibo are near and are left alone (field_strict)
+            bool: True to cast nothing: enemies that may be special kibo are near and are left alone (field_strict), or
+                a plate in sight was not surely that of an ordinary kibo for as long as that is waited for
         """
+        visits = PUZZLE_HELD.get(self._puzzle_place, 0)
+        self._puzzle_refused = bool(self.field_cast_held(CAST_SECONDS if visits < HELD_VISITS else CAST_SECONDS_LATER))
+        if self._puzzle_refused:
+            return True
         if not self.field_strict() or not self._is_puzzle_in_battle() or not self.field_must_leave():
             return False
+        self._puzzle_refused = True
         self.field_unproven_log(f'解谜 {desc} 旁边的敌人', f'Enemies next to puzzle {desc}')
         return True
 
@@ -4248,7 +4262,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         best.sort(key=lambda item: item[0])
         return best[0][1], best[0][2]
 
-    def collect_puzzle(self, stop) -> str:
+    def _collect_puzzle(self, stop) -> str:
         """
         Solve an open-world Kibo / Spirit / Creature puzzle (`kibo_puzzle`, `spirit_puzzle`, `creature_puzzle`,
         10 EXP each, 186 total across all 3 planes spanning all 9 elements).
@@ -4385,6 +4399,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if not self.is_in_main() or swap_wait.reached():
                                 break
                         if self.is_in_main() and is_puzzle_button_ready(self.device.image):
+                            if self._puzzle_cast_refused(desc):
+                                return SKIP
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: tapped KIBO_PUZZLE_BUTTON (#{tapped}) after squad swap')
@@ -4470,6 +4486,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if not self.is_in_main() or swap_wait.reached():
                                 break
                         if self.is_in_main() and is_puzzle_button_ready(self.device.image):
+                            if self._puzzle_cast_refused(desc):
+                                return SKIP
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: teammate halo ready, tapped KIBO_PUZZLE_BUTTON (#{tapped})')
@@ -4577,6 +4595,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if chest_wait_s > 1.2
                         else self._open_puzzle_reward_chest(stop, desc)
                     )
+            if self._puzzle_refused and not grid_solved and not opened_chest:
+                logger.info(f'Puzzle {desc}: its cast was refused, another time')
+                return SKIP
             if grid_solved or opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
                 # Poll briefly via screenshot loop for freshly spawned puzzle reward chest (no sleep)
                 if not opened_chest and self.is_in_main():
@@ -4622,9 +4643,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 return DONE
                     if not opened_chest:
                         logger.warning(
-                            f'Puzzle {desc}: creature_puzzle finished without claiming unsealed chest/调查 -> FAILED'
+                            f'Puzzle {desc}: creature_puzzle finished without claiming unsealed chest/调查 -> '
+                            f'{"SKIP, a cast was refused" if self._puzzle_refused else "FAILED"}'
                         )
-                        return FAILED
+                        return SKIP if self._puzzle_refused else FAILED
                 if is_spirit and is_live and cast_t0 is not None:
                     rem_sp = 5.2 - (_time.monotonic() - cast_t0)
                     if rem_sp > 0.2:
@@ -4651,6 +4673,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.info(
                 f'Puzzle {desc}: hint seen without ready golden halo (may require {elem_label} kibo), skipping'
             )
+            return SKIP
+        if self._puzzle_refused:
+            logger.info(f'Puzzle {desc}: its cast was refused, another time')
             return SKIP
         if climbed_upper and not climb_arrived:
             logger.warning(f'Puzzle {desc}: upper-platform climb fell short with no trigger, refusing false DONE')
@@ -4713,6 +4738,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 blind_opened_chest = self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
             else:
                 blind_opened_chest = self._open_puzzle_reward_chest(stop, desc)
+        if self._puzzle_refused and not blind_opened_chest:
+            # Refused before the first cast, or before the second one after a late 调查
+            logger.info(f'Puzzle {desc}: the blind cast was refused, neither solved nor out of reach')
+            return SKIP
         radar_cleared_direct = False
         if (
             radar_state is True
@@ -4748,6 +4777,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             and not radar_cleared_direct
             and not (blind_casted and is_spirit)
         ):
+            if self._puzzle_refused:
+                logger.info(f'Puzzle {desc}: the second cast was refused, neither solved nor out of reach')
+                return SKIP
             logger.warning(
                 f'Puzzle {desc}: minimap radar saw unfinished icon on approach, '
                 f'but no puzzle trigger or reward chest activated -> FAILED'

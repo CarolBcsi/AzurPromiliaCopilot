@@ -9,7 +9,10 @@ the shop spends at most ShopShiny.WeeklySpend a week (50000) on goods other than
 ShopShiny.CoinReserve; the 纯粹忆痕 of 角色养成 (3000, 3000 and 30000) are bought as soon as they are unlocked.
 With Home.CoinGuide the goods of the guide come first, and the classes of ShopShiny.Filter get what is left of the week
 once every goods of the guide is paid for.
+Coins above ShopShiny.FreeAbove (0: off) buy the goods that are sold once without the budget of the week.
 """
+from collections import Counter
+
 from alasio.logger import logger
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
@@ -21,10 +24,11 @@ from module.ui.draggable_list import DragList
 from tasks.base.account import player_level_today
 from tasks.base.page import page_home_rare_shop
 from tasks.home.base import home_coin_guide, known_player_level
+from tasks.home.purse import coins_counted, coins_spent
 from tasks.shop.clerk import ShopClerk, ShopDialog, limit_read, spent
 from tasks.shop.keywords import Shop_200022, Shop_200023, Shop_200024, Shop_200025, Shop_200026
 from tasks.shop.memory import SoldOut
-from tasks.shop.planner import GACHA, filter_wanted, goods_class, plan_purchase
+from tasks.shop.planner import GACHA, coins_above, filter_wanted, goods_class, plan_purchase
 from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr, shop_offers
 
 # The sections of the list from the top
@@ -81,6 +85,34 @@ def counted(plan):
     return spent([(goods, n) for goods, n in plan if goods_class(goods) != GACHA])
 
 
+def free_above(conf):
+    """
+    Args:
+        conf: ShopShiny
+
+    Returns:
+        int | None: Coins above this buy goods that are sold once without the budget of the week, None if off
+    """
+    return max(conf.FreeAbove, conf.CoinReserve) if conf.FreeAbove else None
+
+
+def paid_above(plan, balance, above):
+    """
+    Args:
+        plan (list[tuple[ShopGoods, int]]): plan_purchase()
+        balance (int): Before it
+        above (int | None): free_above()
+
+    Returns:
+        Counter[ShopGoods]: How many of the goods the coins above that pay, they do not count for the week
+    """
+    out = Counter()
+    for goods, count in plan:
+        out[goods] = min(coins_above(goods, balance, above), count)
+        balance -= goods.price * count
+    return out
+
+
 class ShinyMemory(SoldOut):
     code = ('tasks/shop/shiny.py',)
     templates = ('assets/home/scene/RARE_SHOP_CHECK', 'assets/home/scene/RARE_BUY', 'assets/freebies/SHOP_DIALOG_CLOSE')
@@ -134,6 +166,16 @@ class ShinyShop(ShopClerk):
             spent_week = 0
         return reserve + max(int(weekly) - int(spent_week), 0)
 
+    def shop_trade(self, grid, dialog, candidates, balance, **kwargs):
+        # Shop trades in the other shops with it as well, for their own currencies
+        if grid is not SHINY_GRID:
+            return super().shop_trade(grid, dialog, candidates, balance, **kwargs)
+        coins_counted(self.config, balance)
+        try:
+            return super().shop_trade(grid, dialog, candidates, balance, **kwargs)
+        finally:
+            coins_spent(self.config, self.shop_spent)
+
     def shiny_goto(self):
         """
         Pages:
@@ -159,8 +201,12 @@ class ShinyShop(ShopClerk):
         level = known_player_level(self.config, default=0)
         cards, plan = cards or {}, dict(plan)
         out = []
+        # 已售罄 on a card of two namesakes does not say which one it is. With the whole list read both are, or the
+        # other one would have been seen on sale
+        unclear = {goods for card in cards.values() for goods in (card.goods, *card.others) if card.others}
+        gone = {goods for goods in unclear if goods not in cards or cards[goods].others} if self.shop_whole else ()
         for goods in filter_wanted(guide_shiny_goods(), GUIDE_FILTER):
-            if goods in sold or 0 < level < goods.player_level:
+            if goods in sold or goods in gone or 0 < level < goods.player_level:
                 continue
             card = cards.get(goods)
             read = card is not None and card.left >= 0 and limit_read(card, cards)
@@ -189,28 +235,37 @@ class ShinyShop(ShopClerk):
         guide = guide_shiny_goods()
         others = [g for shop in SHINY_SHOPS for g in shop.goods if g not in guide]
         wants, eggs = self._kibo_planner_shop_hints()
+        above = free_above(conf)
 
         def rest(cards, plan, budget):
             gone = [g for g in self.shop_unseen
                     if g.period == 'permanent' and (self.shop_whole or goods_class(g) != GACHA)]
             unpaid = self.shiny_unpaid([*sold, *gone], cards, plan)
-            free = budget - counted(plan) - counted(unpaid)
+            free = budget - counted(plan) + spent(paid_above(plan, balance, above).items()) - counted(unpaid)
+            money = balance - spent(plan) - spent(unpaid)
             logger.attr('ShinyRest', f'{max(free, 0)} for {", ".join(conf.Filter)}, '
                                      f'{counted(unpaid)} stay for the coin guide')
-            if free <= 0:
+            if free <= 0 and (above is None or money <= above):
                 return []
             return plan_purchase(
-                shop_offers(cards, others), balance - spent(plan) - spent(unpaid), filter_text=conf.Filter,
-                reserve=conf.CoinReserve, budget=free, record=self.shop_codex, labour=self.shop_labour,
-                kibo_wants=wants, egg_priority=eggs)
+                shop_offers(cards, others), money, filter_text=conf.Filter, reserve=conf.CoinReserve,
+                budget=max(free, 0), above=above, record=self.shop_codex, labour=self.shop_labour, kibo_wants=wants,
+                egg_priority=eggs)
 
+        wanted = [g for g in filter_wanted(others, conf.Filter, kibo_wants=wants) if g not in sold]
+        once = [g for g in wanted if coins_above(g, balance, above)]
         # The first scan of a week or after an update reads the whole list anyway, on other days it has to be worth one
         weekly = [(g, n) for g, n in self.shiny_unpaid(sold) if g.period != 'permanent']
-        if memory.known and budget <= counted(weekly):
+        if memory.known and budget <= counted(weekly) and not once:
             return {}
         most = min(budget, balance - conf.CoinReserve)
-        also = [g for g in filter_wanted(others, conf.Filter, kibo_wants=wants) if g not in sold and g.price <= most]
-        return dict(also=also, rest=rest) if also else {}
+        also = [g for g in wanted if g.price <= most or g in once]
+        if not also:
+            return {}
+        # The goods of the guide too dear for what is left are read as well: not read they count as on sale, and
+        # nothing was left for the others (live 12-29: 869680 kept for the guide, all of it bought the day before)
+        dear = [g for g in filter_wanted(guide, GUIDE_FILTER) if g not in sold and g.price > most]
+        return dict(also=also + dear, rest=rest)
 
     def shiny_trade(self, conf):
         """
@@ -237,21 +292,35 @@ class ShinyShop(ShopClerk):
         budget = max(conf.WeeklySpend - week.Value, 0)
         reserve = conf.CoinReserve
         logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
+        above = free_above(conf)
+        if above is not None:
+            logger.attr('ShinyAbove', f'{max(balance - above, 0)} coins above {above} for goods sold once')
         guide = home_coin_guide(self.config)
+        # Goods of the plan the coins above pay
+        free = Counter()
 
         def book(goods, count):
             if goods_class(goods) != GACHA:
+                paid = min(free[goods], count)
+                free[goods] -= paid
                 # The run may go on past Monday 04:00: what was spent before is not of the new week
                 week.update()
-                week.add(goods.price * count)
+                week.add(goods.price * (count - paid))
 
         # the cards are told apart among every goods of the page, the guide only narrows what is bought
         candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
-        settings = (conf.Filter, conf.WeeklySpend, reserve, guide)
+        settings = (conf.Filter, conf.WeeklySpend, reserve, guide, conf.FreeAbove)
         memory = ShinyMemory(self.config, 'shiny', settings, level=known_player_level(self.config, default=0),
                              today=player_level_today(self.config))
         sold = memory.goods()
         logger.attr('ShinySoldOut', ', '.join(f'{g.cn}({g.id})' for g in sold) or 'not known, read everything')
+        more = self.shiny_rest(conf, balance, budget, memory) if guide else {}
+
+        def rest(cards, plan, budget):
+            others = more['rest'](cards, plan, budget) if more else []
+            free.update(paid_above([*plan, *others], balance, above))
+            return others
+
         bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance,
                                  filter_text=GUIDE_FILTER if guide else conf.Filter,
                                  buyable=guide_shiny_goods() if guide else None,
@@ -259,9 +328,9 @@ class ShinyShop(ShopClerk):
                                  sections=None, reserve=reserve, budget=budget,
                                  record=self.shop_codex, labour=self.shop_labour, expensive=guide, book=book,
                                  counter='shiny', sold=sold,
-                                 **(self.shiny_rest(conf, balance, budget, memory) if guide else {}))
+                                 above=above, also=more.get('also', ()), rest=rest)
         if self.shop_read is not None:
-            memory.learn(self.shop_read, self.shop_unseen if self.shop_whole else [])
+            memory.learn(self.shop_read, self.shop_unseen if self.shop_whole else [], emptied=self.shop_emptied)
         if bought:
             after = self.shop_balance(lambda: SHINY_BALANCE.ocr_single_line(self.device.image))
             logger.attr('Balance', f'{balance} -> {after}, this run {self.shop_spent}, '

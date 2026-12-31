@@ -160,7 +160,7 @@ def altar_board_plan(child):
 
 
 def _active(ui):
-    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76) or ui.appear(MG_SUBMAP_RESTART, similarity=.78):
+    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76) or ui.appear(MG_SUBMAP_RESTART):
         return True
     # 08:08:07-13 (mg-altar7) PL10174: over the bright teal stairs the header scored .73 on every frame and the
     # fire walk ended 'no challenge header'. Its white glyph still matched on all of them (and on no frame

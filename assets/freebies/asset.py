@@ -187,7 +187,8 @@ MAIL_CLAIM_ALL = Asset(
 MENU_GOTO_ACHIEVEMENT = Asset(
     path=_path_, name='MENU_GOTO_ACHIEVEMENT',
     button=(1175, 632, 1225, 690),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(1184, 666, 1218, 683), color=(186, 196, 204)
@@ -251,7 +252,8 @@ MENU_GOTO_JOURNEY = Asset(
 MENU_GOTO_MAIL = Asset(
     path=_path_, name='MENU_GOTO_MAIL',
     button=(210, 88, 260, 128),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
+    similarity=0.72,
     template=lambda: (
         Template(
             area=(222, 100, 248, 119), color=(158, 167, 181)
@@ -263,7 +265,7 @@ MENU_GOTO_MAIL = Asset(
 MENU_GOTO_SHOP = Asset(
     path=_path_, name='MENU_GOTO_SHOP',
     button=(840, 515, 950, 560),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     similarity=0.75,
     template=lambda: (
         Template(

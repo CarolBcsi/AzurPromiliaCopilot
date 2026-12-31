@@ -229,7 +229,7 @@ def test_a_sign_on_one_picture_that_shows_again(seen, monkeypatch):
     ('星云伊欧', '', ('星云伊欧', False)), ('小浮蝶', 'word', None), ('小浮', '', None)])
 def test_a_plate_the_looks_of_the_hunt_found(monkeypatch, name, word, handed, beside):
     # Before the first strike, or one that comes into the bout beside the plain one
-    looks = [PLAIN] * 4 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 5 if beside else [([Hunt.BESIDE], [])] * 5
+    looks = [PLAIN] * 9 + [([Hunt.PLATE, Hunt.BESIDE], [])] * 5 if beside else [([Hunt.BESIDE], [])] * 5
     hunt, calls = Hunt(monkeypatch, looks), []
     for module in ('tasks.kibo.shiny', 'tasks.kibo.kibo'):
         monkeypatch.setattr(f'{module}.plate_name', lambda image, plate: name if plate is Hunt.BESIDE else '小浮蝶')
@@ -280,12 +280,12 @@ def test_what_the_scan_saw(monkeypatch, over):
 
 def test_a_marker_of_one_look_in_the_bout(monkeypatch):
     # The fight hides it on every look after that one: no card for the plain one all the same
-    hunt, looks = Hunt(monkeypatch, [PLAIN] * 9), []
+    hunt, looks = Hunt(monkeypatch, [PLAIN] * 13), []
     kibo = hunt.kibo
 
     def special():
         looks.append(1)
-        if len(looks) == 6:
+        if len(looks) == 8:
             kibo.special_sight = sight(kibo)
             return 'marker', 0., 0., 0
         return None

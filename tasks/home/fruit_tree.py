@@ -45,6 +45,7 @@ from tasks.home.base import known_player_level
 from tasks.home.farm import seed_icons
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.place import near
+from tasks.home.purse import coins_spent
 from tasks.home.scene import SCENE_PLANE, HomeBuild
 from tasks.home.seed_shop import (
     OCR_PACK_COST,
@@ -575,6 +576,7 @@ class FruitShop(HomeSeedShop):
                 read = self.fruit_panel_read(fruit)
                 if rewarded or (read is not None and read[0] == 0):
                     logger.info(f'Bought {fruit.name}')
+                    coins_spent(self.config, fruit.price)
                     return True
                 continue
             if self.appear_then_click(SHOP_BUY, interval=3):
@@ -586,6 +588,7 @@ class FruitShop(HomeSeedShop):
         left = self.fruit_scan(stop=fruit).get(fruit.goods.id, (-1, 0))[0]
         if left == 0:
             logger.info(f'Bought {fruit.name}, the card is sold out')
+            coins_spent(self.config, fruit.price)
             return True
         logger.warning(f'{fruit.name}: the purchase is not confirmed (left {left}), the next run reads the shop again')
         self.bug_capture('fruit_buy')

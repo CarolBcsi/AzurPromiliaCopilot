@@ -43,7 +43,7 @@ class Uncover(Hunt):
         monkeypatch.setattr(kibo, 'farm_kill_special', lambda plate, name: 'missed')
 
     def pictures(self, timeout):
-        end = self.now + timeout.limit
+        end = self.now + getattr(timeout, 'limit', timeout)
         while self.now < end:
             yield self.look()
 
@@ -62,9 +62,9 @@ class Uncover(Hunt):
 
 
 def test_a_plate_that_is_clean_after_the_turn_is_struck(monkeypatch):
-    hunt = Uncover(monkeypatch, [HIDDEN, BESIDE], [([CLEAR, BESIDE_AFTER], [])] * 9 + BOUT)
+    hunt = Uncover(monkeypatch, [HIDDEN, BESIDE], [([CLEAR, BESIDE_AFTER], [])] * 13 + BOUT)
     # The bar is where the plate went
-    hunt.after[9:] = [([], [replace_bar(CLEAR)])] * 3 + [GONE] * 6
+    hunt.after[13:] = [([], [replace_bar(CLEAR)])] * 3 + [GONE] * 6
     scan = []
     monkeypatch.setattr(hunt.kibo, 'special_clear_scan', lambda: scan.append(hunt.now - hunt.at) or True)
     assert hunt.kill() == 'killed' and hunt.done[:2] == ['turn', 'lock'] and hunt.done.count('turn') == 1
@@ -76,7 +76,7 @@ def test_a_plate_that_is_clean_after_the_turn_is_struck(monkeypatch):
 
 def test_beside_her_it_is_smaller_after_the_turn(monkeypatch):
     before, clear = replace(HIDDEN, icon=(60, 300), scale=1.7), replace(CLEAR, icon=(585, 330), scale=1.15)
-    hunt = Uncover(monkeypatch, [before], [([clear], [])] * 9 + [([], [replace_bar(clear)])] * 3 + [GONE] * 6)
+    hunt = Uncover(monkeypatch, [before], [([clear], [])] * 13 + [([], [replace_bar(clear)])] * 3 + [GONE] * 6)
     assert hunt.kill() == 'killed' and 1.1 < plate_size_after(60, 1.7, -80.) < 1.3
 
 
@@ -181,5 +181,5 @@ def test_covered_on_the_second_look(monkeypatch):
 
 
 def test_not_in_the_bout(monkeypatch):
-    hunt = Uncover(monkeypatch, [], [], looks=[PLAIN] * 5 + [([HIDDEN], [])])
+    hunt = Uncover(monkeypatch, [], [], looks=[PLAIN] * 8 + [([HIDDEN], [])])
     assert hunt.kill() == 'unsure' and 'turn' not in hunt.done

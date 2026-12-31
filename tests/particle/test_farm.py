@@ -411,6 +411,21 @@ class TestRun:
         # Not full yet and out of time: still due, the next turn
         assert [set(delay) for delay in stub.delays] == [{'target'}]
 
+    @pytest.mark.parametrize('ended, minutes', [
+        ('time', 45), ('camps', 45), ('team', 60), ('dry', 60), ('failures', 60)])
+    def test_the_end_of_a_second_round(self, stub, ended, minutes):
+        """It went to all of them: AgainMinutes later as after a run of one round, but not after one that went wrong"""
+        stub.reads = [(full(3000), {}), (full(3000, **{'702': 3040}), {})]
+        stub.config.ParticleFarm.AgainMinutes = 45
+
+        def sweep(deadline):
+            stub.particle_all_gone, stub.particle_count = True, Counter(visits=2, won=1)
+            return ended
+
+        stub.particle_sweep = sweep
+        stub.run()
+        assert stub.delays == [{'minute': minutes, 'server_update': True}]
+
     def test_unreadable_farms_once_a_day(self, stub):
         # no 元素石炉 in the homestead: nothing tells when it is enough
         swept = []
@@ -520,7 +535,7 @@ class TestRun:
         assert not any(stub.particle_record.available(target) for target in (second, *others))
         # The route writes the short rest over it, the sweep puts it back. Not for the day
         stub.particle_record.skipped(second)
-        stub.particle_wrong_rest()
+        stub.particle_rest()
         assert not stub.particle_record.available(second, now=time.time() + farm.WRONG_REST - 60)
         assert stub.particle_record.available(second, now=time.time() + farm.WRONG_REST + 60)
 

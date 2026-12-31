@@ -59,6 +59,10 @@ HATCH_CARD_SHORT = Asset(
             area=(939, 568, 1054, 581), color=(235, 181, 175)
             # source='~hatch_select_idle_0.webp'
         ),
+        Template(
+            lang='jp', area=(925, 567, 1068, 582), color=(234, 196, 190)
+            # source='~l14_egg3.webp'
+        ),
     )
 )
 # Hatchery panel, the label 孵化效率 under the building tile; the title 孵化桩 of a hatchery without a kibo

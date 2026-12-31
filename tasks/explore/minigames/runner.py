@@ -1367,6 +1367,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return SKIP
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(g_pos[0], g_pos[1])))
+            if self.field_cast_held():
+                return SKIP
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
         self._mg_settle(0.5)
@@ -1456,6 +1458,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=2.0)
         if trig is None and starters[0].tag == 'qikbo':
             self._aim_at_puzzle_target(SimpleNamespace(position=start[:2]))
+            if self.field_cast_held():
+                return SKIP
             self.device.click(FIGHT_KIBO)
             self._mg_settle(1.2)
             trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=3.5)
@@ -2019,7 +2023,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _t31_is_active(self) -> bool:
         """The white heading fades over the START banner. The cyan restart link stays visible."""
-        return (self.appear(MG_SUBMAP_RESTART, similarity=0.78)
+        return (self.appear(MG_SUBMAP_RESTART)
                 or self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75))
 
     def _t31_wait_shuffle_end(self, spec: MinigameSpec, shuffle_s: float = 16.8) -> bool:
@@ -2287,7 +2291,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return True
                 return False
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                    or self.appear(MG_SUBMAP_RESTART, similarity=0.78)
+                    or self.appear(MG_SUBMAP_RESTART)
                     or (spec.id == 10270 and fire_hud(self, spec)))
 
         def location():

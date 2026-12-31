@@ -38,6 +38,9 @@ ROWS_MOST = 4
 # where there is no row
 ARROW = (720, 745)
 ARROW_PIXELS = 12
+# An arrow has 73 at most on 134 locks. A leaf as green as the arrows behind the rows had 185 to 269, two rows were
+# taken for four (12-23)
+ARROW_MOST = 110
 # Bottom line of the blue banner at the two places: (its row, a row of the banner above it, x where the line of no
 # catch would end), one catch is LINE_STEP longer. The banner is translucent, only the step in green against the row
 # above tells the line (live 12-21: over a pink sky the line reads (90, 176, 219), over the dark (47, 197, 237))
@@ -98,7 +101,7 @@ def _row_count(image, top):
     hue, sat, val = cv2.split(cv2.cvtColor(image[top:top + ROW_STEP * ROWS_MOST, x1:x2], cv2.COLOR_RGB2HSV))
     green = (hue >= 60) & (hue <= 80) & (sat > 120) & (val > 170)
     count = 0
-    while count < ROWS_MOST and green[ROW_STEP * count:ROW_STEP * count + 16].sum() >= ARROW_PIXELS:
+    while count < ROWS_MOST and ARROW_PIXELS <= green[ROW_STEP * count:ROW_STEP * count + 16].sum() <= ARROW_MOST:
         count += 1
     return count or 2
 

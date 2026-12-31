@@ -10,11 +10,13 @@ from alasio.testing.screenshot import image
 from assets.home.scene.asset import (
     BUILD_CHECK, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON, SEED_SHOP_CHECK,
     SHOP_BUY, SHOP_COIN)
+from module.config.config import Config
 from module.ocr.ocr import Ocr
 from tasks.home.home import Home
 from tasks.home.keywords import HomeShopGoods
 from tasks.home.seed_shop import (
     OCR_PACK_COST, OCR_PACK_NAME, OCR_PACK_QUANTITY, OCR_SHOP_COINS, OCR_TALK, TALK_SHOP)
+from tests.sim import SimDevice
 
 WHEAT_PACK = HomeShopGoods.find(2010102)  # 金麦种子*10
 HEMP_PACK = HomeShopGoods.find(2010104)  # 月麻种子*10
@@ -629,3 +631,17 @@ class TestPackCost:
         assert prices == {'红茄种子*10': 80, '糖心包菜种子*10': 60, '金沙南瓜种子*10': 160}
         middle = card_button(HomeShopGoods.find(2010110), (294, 378))
         assert PriceBarOcr(card_price_area(middle), name='P').ocr_single_line(main.device.image) == 160
+
+
+@pytest.mark.parametrize('coins, state, left', [(2_050_000, 'coins', 2_050_000), (3_000_000, 'bought', 2_900_000)])
+def test_permit_with_the_coins_of_the_dashboard(clock, monkeypatch, coins, state, left):
+    # The bar was not read. Above a million the dashboard may be up to 2 million too high
+    from tasks.home import scene
+    from tasks.home.purse import coins_counted
+    main = Home(Config('template', task='Home'), device=SimDevice(clock))
+    monkeypatch.setattr(scene.OCR_RARE_CARD_TITLE, 'ocr_single_line', lambda im: scene.PERMIT)
+    monkeypatch.setattr(scene.OCR_RARE_PRICE, 'ocr_single_line', lambda im: '10万')
+    monkeypatch.setattr(scene.OCR_RARE_COINS, 'ocr_single_line', lambda im: 0)
+    main.appear = main.handle_reward = lambda *args, **kwargs: True
+    coins_counted(main.config, coins)
+    assert main.expand_buy_card(None) == state and main.config.HomeCoin.Value == left

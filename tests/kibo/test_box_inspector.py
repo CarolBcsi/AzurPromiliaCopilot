@@ -261,6 +261,10 @@ def test_a_kibo_is_selected_near_the_middle_of_its_slot(box):
     ('4780', '47', 47), ('4780', '4', 0), ('90', '9', 0), ('9080', '90', 0),
     # Before a slash stands the level alone
     ('44/0', '44', 44), ('44/0', '4', 0), ('90/', '90', 90), ('90/', '9', 0), ('79/0', '7', 0), ('66/50', '66', 66),
+    # Lv.100 without its last zero, a raised one
+    ('10/100', '10', 10), ('10/100', '100', 0), ('10/100', '1', 0), ('10/100', '', 0), ('10 / 100', '100', 0),
+    ('10/10', '10', 10), ('10/10', '100', 0), ('10/10', '', 0),
+    ('100/100', '', 100), ('90/100', '', 90), ('10/20', '', 10),
     ('', '7', 0), ('2 of 7 x', '7', 0)])
 def test_a_level_read_twice(monkeypatch, line, alone, level):
     """The level alone counts only where the line says the same, else it stays unread and the kibo is never released"""

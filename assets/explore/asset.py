@@ -91,7 +91,8 @@ MG_BOWLING_TOP_NIGHT = Asset(
 MG_CHALLENGE_CHECK = Asset(
     path=_path_, name='MG_CHALLENGE_CHECK',
     search=(16, 86, 120, 128),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(26, 96, 102, 118), color=(125, 155, 173)
@@ -765,13 +766,14 @@ MG_SUBMAP_RESTART = Asset(
     search=(16, 282, 130, 324),
     button=(54, 296, 109, 308),
     match=Template.match_template_luma,
+    similarity=0.52,
     template=lambda: (
         Template(
             area=(27, 292, 117, 314), color=(63, 106, 108)
             # source='~T31_pl20242_f47.webp'
         ),
         Template(
-            lang='jp', area=(27, 292, 117, 314), color=(121, 134, 114)
+            lang='jp', area=(27, 292, 117, 314), color=(121, 134, 114), similarity=0.66
             # source='~jp_mg_active.webp'
         ),
     )

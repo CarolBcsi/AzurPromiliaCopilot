@@ -427,13 +427,15 @@ class TestGuide:
         monkeypatch.setattr(main, 'shop_find', lambda grid, goods, candidates, forward: scan(grid, candidates)[goods])
         monkeypatch.setattr(main, 'shop_buy', buy)
         monkeypatch.setattr('tasks.shop.shiny.home_coin_guide', lambda config: True)
+        monkeypatch.setattr('tasks.shop.shiny.coins_counted', lambda config, coins: None)
+        monkeypatch.setattr('tasks.shop.shiny.coins_spent', lambda config, amount: None)
         monkeypatch.setattr(PriceBarOcr, 'ocr_single_line', lambda *args, **kwargs: 791000)
         monkeypatch.setattr(main, '_kibo_planner_shop_hints', lambda: (None, None))
         week = SimpleNamespace(Value=0, update=lambda: None, add=lambda amount: added.append(amount))
         added = []
         monkeypatch.setattr(main, 'config', SimpleNamespace(
             is_template_config=True, config_name='template', ShopShinySpent=week))
-        conf = SimpleNamespace(WeeklySpend=1000000, CoinReserve=300000, Filter=())
+        conf = SimpleNamespace(WeeklySpend=1000000, CoinReserve=300000, FreeAbove=0, Filter=())
         bought = main.shiny_trade(conf)
         assert {g.id: n for g, n in bought} == {
             2030106: 2, 2030202: 21, 2030307: 40, 2030308: 4, 2030409: 10}

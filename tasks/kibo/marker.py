@@ -34,6 +34,7 @@ from module.base.imread import imread
 from module.base.once import once_a_picture
 from module.ocr.ocr import Digit
 from tasks.map.control.state import is_riding
+from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
 from tasks.map.resource.resource import view_angle
 
@@ -114,6 +115,17 @@ ARROW_SHARE = 0.4
 VIOLET_PIXELS = 12, 120
 MINIMAP_FIRST_SCALES = (0.29,)
 MINIMAP_FIRST_CANDIDATES = 4
+MINIMAP_FIRST_SIMILARITY = 0.66
+# At night, near the rim and under a corner of another icon the figure falls to 0.71, a pointer of the map alone comes
+# to 0.75: 11 of 36 pictures with it clear to see were missed (12-25), six of them within 13 s at the rim. Below
+# MINIMAP_SIMILARITY its violet tells: on those 36 it has 50 violet px at least and they lie as its own do, 0.76 and
+# more. Of the 3,675 pictures without it none that comes to 0.665 has more than 32 such px
+# Something violet of the scene is found in the corners round the map (80 px from its middle, 12-21) or where there is
+# no minimap: a pale one counts only on a minimap and so near its middle, the farthest real one had 59.7
+MINIMAP_VIOLET_SIMILARITY = 0.70
+MINIMAP_VIOLET_REACH = 64
+MINIMAP_VIOLET_PIXELS = 42
+MINIMAP_VIOLET_LIKE = 0.74
 # The marker above the crosshair while a kibo is locked: the ring and the rate of the lock cover its lower part, the
 # upper share of the figure is compared. 0.87 at least on the locks at a special kibo (12-22), 0.67 at most on 720
 # recorded ones at others, 0.72 on 5900 frames of everything
@@ -362,6 +374,14 @@ class MinimapSpecial:
         return self.similarity < MINIMAP_SIMILARITY
 
     @property
+    def is_near(self):
+        """
+        Returns:
+            bool: If it is next to her, where her arrow may lie over it
+        """
+        return max(map(abs, self.offset)) <= MINIMAP_NEAR + 1
+
+    @property
     def offset(self):
         """
         Returns:
@@ -495,6 +515,49 @@ def _is_near_plain(image, point):
     return np.count_nonzero(ring) < MINIMAP_NEAR_RING
 
 
+@lru_cache(maxsize=None)
+def _minimap():
+    """To ask for the rim only, it follows nobody"""
+    return MinimapTracker()
+
+
+def _is_pale_figure(image, window, point):
+    """
+    Args:
+        image (np.ndarray): World HUD, RGB 1280x720
+        window (np.ndarray): Its minimap
+        point (tuple[float, float]): Centre of a match on the window that is too weak alone
+
+    Returns:
+        bool: If it is the figure all the same: on the disc of a minimap, with its violet
+    """
+    (cx, cy), (dx, dy) = MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+    r = MINIMAP_RADIUS + 6
+    x, y = max(cx - r, 0) + point[0] - (cx + .5 + dx), max(cy - r, 0) + point[1] - (cy + .5 + dy)
+    return (math.hypot(x, y) <= MINIMAP_VIOLET_REACH and _has_its_violet(window, point)
+            and _minimap().minimap_visible(image))
+
+
+def _has_its_violet(window, point):
+    """
+    Args:
+        window (np.ndarray): Minimap, RGB
+        point (tuple[float, float]): Centre of a match on it that is too weak alone
+
+    Returns:
+        bool: If the violet of the figure is there, and where the figure has it
+    """
+    template, mask = _colour_template(MINIMAP_SCALES[1])
+    h, w = mask.shape
+    x, y = round(point[0] - w / 2), round(point[1] - h / 2)
+    if min(x, y) < 1 or x + w + 1 > window.shape[1] or y + h + 1 > window.shape[0]:
+        return False
+    contrast = _contrast(window[y - 1:y + h + 1, x - 1:x + w + 1])
+    violet = np.count_nonzero((contrast[1:-1, 1:-1] > 15) & (mask > .5))
+    return (violet >= MINIMAP_VIOLET_PIXELS
+            and float(_match(contrast, _contrast(template), mask).max()) >= MINIMAP_VIOLET_LIKE)
+
+
 @once_a_picture
 def minimap_special(image, near=False):
     """
@@ -513,10 +576,12 @@ def minimap_special(image, near=False):
     x0, y0 = max(cx - r, 0), max(cy - r, 0)
     window = image[y0:cy + r, x0:cx + r]
     found = [_best(window, corner, MINIMAP_SCALES, margin=5)
-             for corner in _candidates(window, MINIMAP_FIRST_SCALES, 1, MINIMAP_FIRST_CANDIDATES, FIRST_SIMILARITY)]
+             for corner in _candidates(window, MINIMAP_FIRST_SCALES, 1, MINIMAP_FIRST_CANDIDATES,
+                                       MINIMAP_FIRST_SIMILARITY)]
     score, (x, y) = max(found, default=(0., (0., 0.)))
     plain = False
-    if score < MINIMAP_SIMILARITY:
+    if score < MINIMAP_SIMILARITY and not (
+            score >= MINIMAP_VIOLET_SIMILARITY and _is_pale_figure(image, window, (x, y))):
         if not is_riding(image):
             return None
         score, (x, y) = _on_arrow(image)

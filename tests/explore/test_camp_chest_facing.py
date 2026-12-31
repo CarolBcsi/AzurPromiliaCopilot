@@ -63,6 +63,25 @@ def _saddle(ui, *, background, white=277, yellow=10):
         area[:4, :57] = (255, 215, 83)
 
 
+@pytest.mark.parametrize('white,yellow,colour', [
+    (277, 10, 'white'), (171, 0, 'white'), (900, 0, 'white'), (132, 0, None), (117, 86, None), (25, 234, 'yellow'),
+])
+def test_white_saddle_is_dimmer_over_dark_ground(white, yellow, colour):
+    ui = Mock()
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    _saddle(ui, background=False, white=white, yellow=yellow)
+    assert camp_chest._saddle_colour(ui.device.image) == colour
+
+
+def test_saddle_in_the_flash_of_the_change():
+    ui = Mock()
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    _saddle(ui, background=False, white=175, yellow=0)
+    assert camp_chest._saddle_colour(ui.device.image) == 'white'
+    ui.device.image[575:581, 53:83] = (90, 225, 235)
+    assert camp_chest._saddle_colour(ui.device.image) is None
+
+
 def _session(monkeypatch, pid, bad=None):
     spec = minigame_spec(pid)
     reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])

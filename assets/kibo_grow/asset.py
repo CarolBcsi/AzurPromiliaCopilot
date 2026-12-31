@@ -139,7 +139,7 @@ PARTNER_CHECK = Asset(
 # 潜能训练 and its 选择陪练奇波: the question mark of the rules
 TRAIN_HELP = Asset(
     path=_path_, name='TRAIN_HELP',
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(1148, 20, 1172, 54), color=(177, 209, 205)

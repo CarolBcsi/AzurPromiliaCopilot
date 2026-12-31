@@ -185,6 +185,7 @@ def test_t06_wind_chime_runs_on_foot_up_hillside_and_rejects_unopened_chest(monk
     assert spec is not None and spec.type == 6
 
     wm = WorldMinigames.__new__(WorldMinigames)
+    wm.field_cast_held = lambda: ''
     clicked = []
     moves = []
     wm.device = SimpleNamespace(
@@ -400,6 +401,7 @@ def test_t06_wind_chime_kibo_trigger_and_runner_method_signatures():
     spec = minigame_spec(10169)
     assert spec is not None and spec.type == 6
     wm = WorldMinigames.__new__(WorldMinigames)
+    wm.field_cast_held = lambda: ''
     clicked = []
     aimed = []
     wm.device = SimpleNamespace(
@@ -572,6 +574,7 @@ def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
     spec_t17 = minigame_spec(62061)
     assert spec_t17 is not None
     wm = WorldMinigames.__new__(WorldMinigames)
+    wm.field_cast_held = lambda: ''
     wm.nav_walk = lambda plane=None: load_walk(100000)
     above = wm._mg_target_above_ground(100000, spec_t17.pos[0], spec_t17.pos[1], spec_t17.pos[2])
     assert above is not None and above > 14.0
@@ -592,6 +595,7 @@ def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
         sp = minigame_spec(pl_id)
         assert sp is not None
         runner = WorldMinigames.__new__(WorldMinigames)
+        runner.field_cast_held = lambda: ''
         runner.device = SimpleNamespace(image=None, click=lambda *_a, **_kw: None)
         runner.minimap = SimpleNamespace(position=(sp.pos[0], sp.pos[1]))
         runner.NAV_FLY = True
@@ -907,6 +911,7 @@ def test_t06_rechecks_for_the_prompt_after_the_qikbo_throw_actually_makes_it_app
     assert starter.tag == 'qikbo'
 
     wm = WorldMinigames.__new__(WorldMinigames)
+    wm.field_cast_held = lambda: ''
     wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda _btn: None)
     wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
     wm._mg_dismount = lambda: None
@@ -940,6 +945,7 @@ def test_t06_fails_fast_without_sprinting_a_trail_that_never_started():
 
     spec = minigame_spec(10098)
     wm = WorldMinigames.__new__(WorldMinigames)
+    wm.field_cast_held = lambda: ''
     wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda _btn: None)
     wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
     wm._mg_dismount = lambda: None

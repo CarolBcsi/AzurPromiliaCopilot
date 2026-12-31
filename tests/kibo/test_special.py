@@ -520,7 +520,8 @@ class TestPlateInAFight:
     def test_word_above_the_bar(self, world, monkeypatch):
         world.shown = []
         monkeypatch.setattr(special, 'special_plates', lambda image: [])
-        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [SpecialPlate((640, 300), 36)])
+        monkeypatch.setattr(special, 'special_fight_plates',
+                            lambda image, bars, pale=True: [SpecialPlate((640, 300), 36)])
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
         # Not on a walk, the marker shows there
         assert world.special_look(interval=0.) is None and not world._special_hits
@@ -539,7 +540,8 @@ class TestPlateInAFight:
 
         monkeypatch.setattr(special_plate, 'special_plates', search)
         monkeypatch.setattr(special, 'special_plates', search)
-        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars: [])
+        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars, pale=True: [])
+        monkeypatch.setattr(special_plate, 'special_fight_plates', lambda image, bars: [])
         monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: ['bar'])
         return world
 
@@ -575,6 +577,39 @@ class TestPlateInAFight:
         beside.device = SimpleNamespace(image=np.ones_like(shown), frame_time=None)
         assert beside.special_look(interval=0., fight=True) is None and beside._special_hits == 1
         assert np.array_equal(beside._special_first[1], shown) and beside.searched == ['PlateSearch']
+
+    @pytest.mark.parametrize('begun', [True, False])
+    def test_without_a_bar(self, beside, monkeypatch, begun):
+        """12-30 20:39: more than half of the looks had no bar, each search took seconds and nobody fought"""
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
+        beside._special_beside = begun
+        if not begun:
+            beside.found.set()
+            assert beside._special_plate_look() and beside.searched == [threading.current_thread().name]
+            return
+        assert beside._special_plate_look() == []
+        beside.found.set()
+        # Waited for before the fight is over, and left for the next look
+        assert beside.special_search_found() and beside.special_search_found()
+        assert beside.special_look_now().position == pytest.approx((100., 110.))
+        # The hit is confirmed at once, on a picture of its own
+        assert beside.searched == ['PlateSearch', threading.current_thread().name]
+        assert not beside.special_search_found()
+
+    def test_what_is_read_while_she_fights(self, beside, monkeypatch):
+        """Above the bars only where the glow shows, the pale places in the thread. All of them to confirm a hit"""
+        asked = []
+        monkeypatch.setattr(special, 'special_fight_plates', lambda image, bars, pale=True: asked.append(pale) or [])
+        monkeypatch.setattr(special_plate, 'special_fight_plates', lambda image, bars: asked.append(bars) or ['pale'])
+        beside._special_beside = True
+        beside._special_plate_look()
+        assert beside.special_search_found() and asked == [False, ['bar']] and not beside.searched
+        beside._special_hits = 1
+        beside.found.set()
+        beside._special_plate_look()
+        beside._special_hits, beside._special_beside = 0, False
+        beside._special_plate_look()
+        assert asked[2:] == [True, True]
 
     def test_a_search_that_fails(self, beside, monkeypatch):
         monkeypatch.setattr(special_plate, 'special_plates', lambda image: 1 / 0)
@@ -891,6 +926,7 @@ class TestFollower:
         from tasks.map.control.state import NavState
         monkeypatch.setattr(time, 'time', lambda: 1_800_000_000. + clock.now)
         world.shown, world.sets, world.looks, world.hidden = [], [], [], []
+        world.device.frame_time = None
         world.is_in_main = lambda: True
         world.is_special_hidden = lambda: world.looks.append(1) or bool(world.hidden and world.hidden.pop(0))
         world.loop = lambda **kwargs: (clock.tick(0.5) for _ in range(int(kwargs['timeout'] * 2)))
@@ -996,7 +1032,7 @@ class Catcher(SpecialKiboCatch):
         self.log, self.reports = [], []
         self.name, self.results, self.marker = name, list(results), marker
         self.bars, self.around = [100], []
-        self.near, self.far, self.alone = [], [], True
+        self.near, self.far, self.alone, self.locked = [], [], True, []
         # Looks at which a fight hides the marker
         self.hidden = 0
         # What stands beside a rate of 0 %
@@ -1066,7 +1102,11 @@ class Catcher(SpecialKiboCatch):
         return self.near.pop(0) if self.near else False
 
     def rare_alone(self):
-        return self.alone
+        return self.alone.pop(0) if isinstance(self.alone, list) else self.alone
+
+    def rare_locked(self):
+        self.log.append('look')
+        return self.locked.pop(0) if self.locked else True
 
     def hp_ratio(self):
         return 1.
@@ -1443,6 +1483,10 @@ class TestRare:
         return main, main.rare_run((0., 0.))
 
     @staticmethod
+    def told(main):
+        return [entry for entry in main.log if entry != 'look']
+
+    @staticmethod
     def hits(main):
         return sum(entry.startswith('hit') for entry in main.log)
 
@@ -1461,12 +1505,12 @@ class TestRare:
     def test_low_rate_weakens(self, config):
         main, result = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(100, 95, 90, 85, 80))
         assert result == 'caught'
-        assert main.log == ['throw60', 'hit1', 'hit1', 'throw60', 'hit1', 'hit1', 'throw60']
+        assert self.told(main) == ['throw60', 'hit1', 'hit1', 'throw60', 'hit1', 'hit1', 'throw60']
 
     def test_a_rate_of_nothing(self, config):
         # Too much HP: hit like at a low rate, no card before
         main, result = self.run(config, ['zero_rate', 'caught'], bars=(100, 95, 90), why='hp')
-        assert result == 'caught' and main.log == ['throw60', 'hit1', 'hit1', 'throw60']
+        assert result == 'caught' and self.told(main) == ['throw60', 'hit1', 'hit1', 'throw60']
         # No hit changes its level, nor one more hit when the hitting is over
         for kwargs in ({'why': 'level'}, {'why': 'hp', 'rare_beatable': lambda: None}):
             main, result = self.run(config, ['zero_rate'] * 9, **kwargs)
@@ -1482,7 +1526,7 @@ class TestRare:
     @pytest.mark.parametrize('bars, hits', [((100, 75, 70), 1), ((100, 95, 70, 65), 2)])
     def test_a_strong_hit_ends_the_hitting(self, config, bars, hits):
         main, result = self.run(config, ['low_rate', 'missed', 'missed', 'caught'], bars=bars)
-        assert main.log == ['throw60', *['hit1'] * hits, 'throw0', 'throw0', 'throw0'] and result == 'caught'
+        assert self.told(main) == ['throw60', *['hit1'] * hits, 'throw0', 'throw0', 'throw0'] and result == 'caught'
 
     @pytest.mark.parametrize('bars, hits', [
         ((100, 90, 80, 70, 60, 50, 40, 34, 20), 7),
@@ -1494,11 +1538,55 @@ class TestRare:
 
     def test_bar_gone_ends_the_hitting(self, config):
         main, _ = self.run(config, ['low_rate', 'caught'], bars=(100, 90, None))
-        assert main.log == ['throw60', 'hit1', 'hit1', 'throw0']
+        assert self.told(main) == ['throw60', 'hit1', 'hit1', 'throw0']
 
     def test_not_alone_not_hit(self, config):
-        main, _ = self.run(config, ['low_rate', 'caught'], alone=False)
-        assert main.log == ['throw60', 'throw0']
+        """Checked again from other sides, then cards only"""
+        main, _ = self.run(config, ['low_rate'] * 4 + ['caught'], alone=False)
+        assert main.log == ['throw60'] * 4 + ['throw0'] and main.around[1:] == [True] * 3 + [False]
+
+    def test_a_look_right_before_each_hit(self, config):
+        main, _ = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(100, 95, 90, 85, 80))
+        assert main.log == ['throw60', *['look', 'hit1'] * 2] * 2 + ['throw60']
+
+    @pytest.mark.parametrize('alone, locked, log, around', [
+        # What was locked on is not surely it, or nothing told that it is alone: once more from elsewhere
+        ([True] * 9, [False], ['look', 'throw60', 'look', 'hit1', 'look', 'hit1', 'throw60'], [True, False]),
+        ([False] + [True] * 9, [], ['throw60', 'look', 'hit1', 'look', 'hit1', 'throw60'], [True, False]),
+        ([False] * 2 + [True] * 9, [False] * 2, ['throw60', 'throw60', 'look', 'throw60', 'look', 'throw0'],
+         [True] * 3 + [False]),
+        # Once it was hit there is no second try
+        ([True] * 9, [True, False], ['look', 'hit1', 'look', 'throw0'], [False]),
+        ([True, False], [], ['look', 'hit1', 'throw0'], [False])])
+    def test_a_check_that_fails(self, config, alone, locked, log, around):
+        main, result = self.run(config, ['low_rate'] * (len(around) if log[-1] == 'throw0' else 2) + ['caught'],
+                                bars=(100, 95, 90), alone=alone, locked=locked)
+        assert result == 'caught' and main.log == ['throw60', *log] and main.around[1:] == around
+
+    @pytest.mark.parametrize('levels, log', [
+        # Read at the first check, or at that from another side
+        ([0, 45], ['look', 'hit1', 'look', 'hit1', 'throw60']), ([0, 0, 45], ['throw60', 'look', 'hit1', 'look', 'hit1',
+                                                                              'throw60']),
+        # Not at all, or the team is too far above it
+        ([0] * 5, ['throw60', 'throw60', 'throw60', 'throw0']), ([0, 20], ['throw0'])])
+    def test_a_level_not_read_at_once(self, config, monkeypatch, levels, log):
+        monkeypatch.setattr(config.GrowTeamLevel, 'update', lambda: None)
+        config.GrowTeamLevel.Value, left = 70, list(levels)
+        looks = max(log.count('throw60') + (log[-1] == 'throw0'), 1)
+        main = Catcher(config, '星云伊欧', ['low_rate'] * looks + ['caught'])
+        main.bars, main.rare_level = [100, 95, 90], lambda: left.pop(0)
+        main.rare_beatable = lambda: SpecialKiboCatch.rare_beatable(main)
+        assert main.rare_run((0., 0.)) == 'caught' and main.log == ['throw60', *log] and not left
+
+    def test_no_second_try_after_a_tag(self, config):
+        main = Catcher(config, '星云伊欧', ['low_rate', 'caught'])
+
+        def alone():
+            main._rare_never = True
+            return False
+
+        main.rare_alone = alone
+        assert main.rare_run((0., 0.)) == 'caught' and main.log == ['throw60', 'throw0']
 
     def test_level_unknown_cards_only(self, config):
         main, _ = self.run(config, ['caught'], rare_beatable=lambda: None)

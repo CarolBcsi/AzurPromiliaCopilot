@@ -50,7 +50,7 @@ def _isolated(spec, grass):
 def _safe(ui):
     return (getattr(ui.device.image, 'shape', ()) == (720, 1280, 3) and ui.is_in_main()
             and not ui.appear(POPUP_CONFIRM) and not ui._mg_is_challenge_hud()
-            and not ui.appear(MG_SUBMAP_RESTART, similarity=.78)
+            and not ui.appear(MG_SUBMAP_RESTART)
             and not ui.is_mounted() and not ui.is_flying() and not ui.is_field_combat()
             and not ui.is_auto_fighting() and not ui.is_combo() and not enemy_bars(ui.device.image)
             and not _protected(ui) and not _close_plate(ui.device.image) and not chest_indicators(ui))

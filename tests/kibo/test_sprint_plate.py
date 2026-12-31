@@ -109,5 +109,5 @@ def test_in_the_hunt_up_to_the_first_strike(monkeypatch):
     hunt = hunt_with(monkeypatch, lambda hunt: 'lock' in hunt.done, [PLAIN])
     assert hunt.kill() == 'unsure' and hunt.done == ['scan', 'lock']
     # The colours of her own strikes stop nothing
-    hunt = hunt_with(monkeypatch, lambda hunt: 'strike' in hunt.done, [PLAIN] * 6 + [BARE] * 3 + [GONE] * 6)
+    hunt = hunt_with(monkeypatch, lambda hunt: 'strike' in hunt.done, [PLAIN] * 9 + [BARE] * 3 + [GONE] * 6)
     assert hunt.kill() == 'killed' and hunt.done.count('strike') > 1

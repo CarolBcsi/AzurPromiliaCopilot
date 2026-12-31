@@ -2,7 +2,7 @@
 import math
 from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import numpy as np
 import pytest
@@ -25,6 +25,7 @@ def _ui():
     ui.is_mounted.return_value = False
     ui.loop.side_effect = lambda **kwargs: range(6)
     ui.chest_count = 0
+    ui.field_cast_held.return_value = ''
     return ui
 
 
@@ -240,6 +241,17 @@ def test_t06_pl10191_the_nest_header_does_not_block_the_sign(monkeypatch):
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: next(reads))
     assert wind.start_trail(ui, spec, starter) is True
     ui.device.click.assert_called_once_with('two')
+
+
+def test_t06_no_throw_beside_a_plate_that_may_be_a_special_one(monkeypatch):
+    ui, spec, starter = _entry(20215)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
+    ui.field_cast_held.return_value = 'word'
+    assert wind.start_trail(ui, spec, starter) == SKIP
+    ui.device.click.assert_not_called()
+    # Asked right before the throw, she stands and faces the sprite by then
+    assert ui.mock_calls.index(call.field_cast_held()) > ui.mock_calls.index(
+        next(row for row in ui.mock_calls if row[0] == '_aim_at_puzzle_target'))
 
 
 def test_t06_an_attack_after_the_tap_is_reported_as_a_fight():

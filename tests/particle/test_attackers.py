@@ -131,7 +131,7 @@ class TestBar:
             assert not self.look(camp) and camp.ui.field_enemy_bars() == []
 
 
-def _turned(camp, *looks, bars=1, apart=.6, scan=True):
+def _turned(camp, *looks, bars=1, apart=.7, scan=True):
     said = []
     if scan:
         _scanned(camp)
@@ -266,6 +266,41 @@ class TestOrder:
         # Back after 600 s, not twice in that time
         assert ran == [0, 1, 0, 1, 0, 1]
 
+    @pytest.mark.parametrize('order, won, minutes, runs', [
+        # Three legs of 200 s, the first is back then, and so on until the time is over
+        ('only', 1, 25, 8), ('only', 1, 9, 3), ('only', 0, 25, 3), ('prefer', 1, 25, 3)])
+    def test_another_round_in_the_time_that_is_left(self, farmer, monkeypatch, order, won, minutes, runs):
+        """12-31: 6 camps for dark, the run ended after 15 of 25 min with the first one back for 3 min"""
+        farmer.config.ParticleFarm.AttackFirst = 'only'
+        ran, clock = [], SimpleNamespace(now=time.time())
+        monkeypatch.setattr(farm, 'time', SimpleNamespace(time=lambda: clock.now, strftime=time.strftime))
+        legs = farmer.particle_legs()[:3]
+        assert len(legs) == 3
+        farmer.config.ParticleFarm.AttackFirst = order
+        planned, ours = farmer.particle_camps_ready, {t.key for _, leg in legs for t in leg.targets}
+        monkeypatch.setattr(farmer, 'particle_legs', lambda: list(legs))
+        monkeypatch.setattr(farmer, 'particle_camps_ready', lambda plane: [t for t in planned(plane) if t.key in ours])
+        monkeypatch.setattr(farmer, 'particle_enough', lambda: False)
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            ran.append({target.key for target in plan.legs[0].targets})
+            clock.now += 201
+            farmer.particle_count.update({'visits': 1, 'won': won})
+            run = RouteRun()
+            run.done = 1
+            return run
+
+        monkeypatch.setattr(farmer, 'route_run', route_run)
+        limit = SimpleNamespace(limit=minutes * 60, began=0.)
+        limit.start = lambda: setattr(limit, 'began', clock.now)
+        limit.started = lambda: bool(limit.began)
+        limit.reached = lambda: clock.now - limit.began >= limit.limit
+        ended = farmer.particle_sweep(limit)
+        again = order == 'only' and bool(won)
+        assert (len(ran), ended) == (runs, 'time' if again else 'camps')
+        assert farmer.particle_all_gone is again
+        assert not again or runs == 3 or ran[3] <= set.union(*ran[:3])
+
 
 def test_the_lines_of_a_run(camp):
     ui = camp.ui
@@ -280,7 +315,7 @@ def test_the_lines_of_a_run(camp):
         camp.now += 60.
         assert ui.field_turned_look([None]) == 'leave'
         ui.particle_told(CAMP, 'left', 25.)
-    assert ', left, ' in camp.lines['ParticleVisitLine'] and 'no fight, a fight that a turn showed was left: ' \
+    assert ', behind, ' in camp.lines['ParticleVisitLine'] and 'no fight, a fight that a turn showed was left: ' \
         'no scan proof' in camp.lines['ParticleVisitLine']
     ui.particle_amounts = {700: 60, 701: 5}
     ui.particle_run_log('time', 10., {700: 10, 701: 5})

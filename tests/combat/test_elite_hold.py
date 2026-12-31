@@ -22,7 +22,8 @@ shots = []
 
 
 class Guarded(FieldWorldGuard, FieldCombat):
-    pass
+    def special_search_found(self):
+        return False
 
 
 @pytest.fixture

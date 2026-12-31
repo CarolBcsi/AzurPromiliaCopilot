@@ -42,6 +42,8 @@ AMOUNTS = {
     'coin': ('Dashboard', 'HomeCoin'),
     'crystal': ('Dashboard', 'Crystal'),
 }
+# Those that may be a lower bound, their group says so in AtLeast
+BOUNDS = ('coin',)
 # Where things stand: the day keeps the last value
 LEVELS = {
     'daily': ('Dashboard', 'DailyActivity'),
@@ -50,6 +52,7 @@ LEVELS = {
     'stamina': ('Dashboard', 'Stamina'),
     'remnant': ('Dashboard', 'WeeklyRemnant'),
     'box': ('Dashboard', 'KiboBoxFill'),
+    'sale': ('Dashboard', 'HomeSaleWeek'),
 }
 
 
@@ -82,7 +85,7 @@ class DayHistory:
         self.log_file = f'{self.file.file[:-len(".today.json")]}.history.jsonl'
 
     def _new(self, day, last=None):
-        return {'day': day, 'tasks': {}, 'gain': {}, 'amount': {}, 'level': {}, 'quests': {}, 'told': [],
+        return {'day': day, 'tasks': {}, 'gain': {}, 'amount': {}, 'least': {}, 'level': {}, 'quests': {}, 'told': [],
                 'last': last or {}}
 
     def today(self, now=None):
@@ -193,7 +196,8 @@ class DayHistory:
                 continue
             if name in AMOUNTS and not value:
                 continue
-            last[name] = [value, time.isoformat()]
+            least = name in BOUNDS and bool(self.config.cross_get(*key, 'AtLeast'))
+            last[name] = [value, time.isoformat(), least]
             if time < start:
                 continue
             if name in AMOUNTS:
@@ -201,7 +205,12 @@ class DayHistory:
                     # What was there at the reset, if it was read the day before
                     fresh = before is not None and _time(before[1]) >= start - timedelta(days=1)
                     row['amount'][name] = [before[0] if fresh else value, value]
+                    if name in BOUNDS:
+                        # A row written before 0.4.79 does not tell, the number was a bound then
+                        row['least'][name] = [before[2] if len(before) > 2 else True] * 2 if fresh else [least] * 2
                 row['amount'][name][1] = value
+                if name in BOUNDS:
+                    row['least'].setdefault(name, [True, True])[1] = least
                 continue
             base = self._counter_base(before, start, week, update)
             gain = value if base is not None and value < base else value - (value if base is None else base)

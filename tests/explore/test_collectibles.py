@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from alasio.base.image.imfile import image_load
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from module.base.button import ClickButton
@@ -51,6 +52,13 @@ POPUP_REWARD = image_load('collection/base/popup_get_reward.webp')
 MENU_SCREEN = image_load('collection/base/menu.webp')
 # Synthetic dark fullscreen book reader overlay (no MENU_CLOSE/MENU_BACK -> tests BACK/ESC dismissal)
 BOOK_OVERLAY = np.full((720, 1280, 3), 24, dtype=np.uint8)
+
+
+def world_with_puzzle():
+    """The skill button next to a puzzle, on the world of WORLD_DAY"""
+    out, button = WORLD_DAY.copy(), np.s_[344:464, 910:1030]
+    out[button] = image_load(f'{env.PROJECT_ROOT}/collection/kibo/plate_world_night.webp')[button]
+    return out
 
 
 class OverlaySimDevice(SimDevice):
@@ -634,19 +642,11 @@ class TestLiveCalibratedUpgrades:
         assert len(puzzles_100) == 68
         assert len(eggs_100) == 35
 
-        # Golden ring detector on KIBO_PUZZLE_BUTTON: 0 on normal world HUD, True with 4-quadrant golden halo
         assert not is_puzzle_button_ready(WORLD_DAY)
-        halo = WORLD_DAY.copy()
-        yy, xx = np.ogrid[:720, :1280]
-        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
-        halo[ring] = (250, 230, 120)
-        assert is_puzzle_button_ready(halo)
+        assert is_puzzle_button_ready(world_with_puzzle())
 
     def test_collect_puzzle_clicks_golden_halo_and_opens_spawned_chest(self, clock):
-        halo_img = WORLD_DAY.copy()
-        yy, xx = np.ogrid[:720, :1280]
-        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
-        halo_img[ring] = (250, 230, 120)
+        halo_img = world_with_puzzle()
 
         class PuzzleSim(SimDevice):
             def __init__(self, clk):
@@ -834,7 +834,7 @@ class TestLiveCalibratedUpgrades:
         wc._try_puzzle_grid_slots = lambda desc, element='': False
         wc._open_puzzle_reward_chest = lambda stop, desc: False
         wc.click_interval = lambda btn, interval=0: (dev.click(btn), True)[1]
-        wc.loop = lambda timeout=20: iter(range(12))
+        wc.loop = lambda timeout=20, **kw: iter(range(12))
 
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: dev.swapped and not dev.solved)
         monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '打开奇波轮盘使用更多奇波技能进行解谜')
@@ -893,7 +893,7 @@ class TestLiveCalibratedUpgrades:
         wc._open_puzzle_grid = lambda hold_s=1.3: True
         wc._close_puzzle_grid = lambda: True
         wc._open_puzzle_reward_chest = lambda stop, desc: False
-        wc.loop = lambda timeout=20: iter(range(8))
+        wc.loop = lambda timeout=20, **kw: iter(range(8))
 
         monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
@@ -946,7 +946,7 @@ class TestLiveCalibratedUpgrades:
         wc._close_puzzle_grid = lambda: True
         wc._open_puzzle_reward_chest = lambda stop, desc: False
         wc.click_interval = lambda btn, interval=0: (clicks.append(getattr(btn, 'name', str(btn))), True)[1]
-        wc.loop = lambda timeout=20: iter(range(8))
+        wc.loop = lambda timeout=20, **kw: iter(range(8))
 
         monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: not solved[0])
@@ -975,7 +975,7 @@ class TestLiveCalibratedUpgrades:
 
         wc2 = WorldCollectibles.__new__(WorldCollectibles)
         wc2.device = _RetryDev()
-        wc2.loop = lambda timeout=10: iter(range(4))
+        wc2.loop = lambda timeout=10, **kw: iter(range(4))
         monkeypatch.setattr(col.OCR_PUZZLE_GRID_TITLE, 'ocr_single_line', lambda img: next(ocr_seq, ''))
         assert wc2._open_puzzle_grid(hold_s=1.3, retries=2) is True
         assert len(long_clicks) == 2
@@ -1042,7 +1042,7 @@ class TestLiveCalibratedUpgrades:
         wc._target_above_ground = lambda stop: 10.1
         wc.fly_takeoff = lambda climb_s=1.0: actions.append(('takeoff', round(climb_s, 1))) or True
         wc.fly_land = lambda **kw: actions.append(('land', round(kw.get('drop_height', 0.0), 1))) or True
-        wc.loop = lambda timeout=10: iter(range(2))
+        wc.loop = lambda timeout=10, **kw: iter(range(2))
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
 
         t_orb = RouteTarget((10.0, 20.0), 'astraxiom', 400271, 8001700, 100000, height=114.9)
@@ -1105,7 +1105,7 @@ class TestLiveCalibratedUpgrades:
         wc.is_in_main = lambda: state['in_main']
         wc.interact_row = lambda *a, **kw: type('Row', (), {'name': 'ROW_SCENIC'})() if state['in_main'] else None
         wc.close_overlay_to_main = lambda **kw: (state.__setitem__('in_main', True), True)[1]
-        wc.loop = lambda timeout=15: iter(range(4))
+        wc.loop = lambda timeout=15, **kw: iter(range(4))
         monkeypatch.setattr(col.OCR_SCENIC_VIEW, 'ocr_single_line', lambda img: '')
 
         t_sc = RouteTarget((640.2, 555.5), 'scenic', 400294, 6040000, 101000, height=210.1)
@@ -1176,7 +1176,7 @@ class TestLiveCalibratedUpgrades:
         wc.minimap = SimpleNamespace(plane=100000, position=(173.7, 605.8))
         wc.is_in_main = lambda: True
         wc.interact_row = lambda *a, **kw: None
-        wc.loop = lambda timeout=20: iter(range(3))
+        wc.loop = lambda timeout=20, **kw: iter(range(3))
         wc._should_blind_cast_puzzle = lambda stop: True
 
         events = []
@@ -1208,6 +1208,53 @@ class TestLiveCalibratedUpgrades:
         assert events[0] == ('blind_cast', '地', True)
         assert events[1][0] == 'reward_chest'
         assert wc.collected_counts['puzzle'] == 1
+
+    @pytest.mark.parametrize('refused, radar, chest, result', [
+        # Refused: neither solved (no icon to tell) nor out of reach (its icon still there). An old chest is one
+        ([True], None, False, 'skip'), ([True], True, False, 'skip'), ([True], None, True, 'done'),
+        # Cast, and a second cast that is refused: its icon is still there
+        ([False, True], True, False, 'skip'), ([False, False], True, False, 'failed'),
+        ([False], None, False, 'done')])
+    def test_a_refused_blind_cast_is_another_time(self, monkeypatch, refused, radar, chest, result):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        monkeypatch.setattr(col, 'PUZZLE_HELD', {})
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        wc.device = SimpleNamespace(image=image, screenshot=lambda: image, stuck_record_add=lambda *a: None)
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗'))
+        wc.collected_counts = {'puzzle': 0}
+        wc.minimap = SimpleNamespace(plane=101000, position=(421.5, 702.5))
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc.loop = lambda timeout=20, **kw: iter(range(3))
+        wc._minimap_stop_icon_state = lambda stop: radar
+        wc._verify_minimap_icon_cleared = lambda stop: False
+        wc._should_blind_cast_puzzle = lambda stop: True
+        wc._is_standing_on_overhead_roof = lambda stop: False
+        wc._is_puzzle_in_battle = lambda: False
+        wc._aim_at_puzzle_target = lambda stop: None
+        wc.goto_no_chest_detour = lambda wp: ['arrive']
+        wc._open_puzzle_reward_chest = lambda stop, desc, **kw: chest
+        answers = list(refused)
+        wc.field_cast_held = lambda seconds: 'word' if answers.pop(0) else ''
+
+        def cast(desc, element='', single_shot=False):
+            return not wc._puzzle_cast_refused(desc)
+
+        wc._try_puzzle_grid_slots = cast
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '菜鸡喷泉', 'element': '冰'})
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+        target = RouteTarget((421.5, 702.5), 'kibo_puzzle', 2500158, 6021110, 101000, height=234.5)
+        assert wc.collect_puzzle(RouteStop((421.5, 702.5), 'kibo_puzzle', target=target)) == result
+        assert not answers and wc.collected_counts['puzzle'] == (result == 'done')
+        assert len(col.PUZZLE_HELD) == (result == 'skip')
 
     def test_wumi_post_tap_settle_and_balcony_cave_parapet_geometry(self, monkeypatch):
         from types import SimpleNamespace
@@ -1326,7 +1373,7 @@ class TestLiveCalibratedUpgrades:
         wc.minimap = SimpleNamespace(plane=100000, position=(173.7, 606.2))
         wc.is_in_main = lambda: True
         wc.ensure_on_foot = lambda: None
-        wc.loop = lambda timeout=20: iter(range(3))
+        wc.loop = lambda timeout=20, **kw: iter(range(3))
         tapped_keywords = []
 
         def _fake_row(kws):
@@ -1387,7 +1434,7 @@ class TestLiveCalibratedUpgrades:
         wc2.minimap = SimpleNamespace(plane=100000, position=(398.4, -358.9))
         wc2.is_in_main = lambda: True
         wc2.ensure_on_foot = lambda: None
-        wc2.loop = lambda timeout=20: iter(range(4))
+        wc2.loop = lambda timeout=20, **kw: iter(range(4))
 
         def _click_int(btn, interval=2.0):
             stage['step'] = 'revealed'
@@ -1753,7 +1800,7 @@ class TestLiveCalibratedUpgrades:
         wc.interact_row = lambda *a, **kw: None
         wc._try_puzzle_grid_slots = lambda *a, **kw: (blind_casts.append((a, kw)) or True)
         wc._open_puzzle_reward_chest = lambda *a, **kw: False
-        wc.loop = lambda timeout=20: iter(range(4))
+        wc.loop = lambda timeout=20, **kw: iter(range(4))
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
         monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
         monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '菜鸡喷泉', 'element': '水'})
@@ -1862,7 +1909,7 @@ class TestLiveCalibratedUpgrades:
         wc._puzzle_grid_is_open = lambda img=None: False
         wc.interact_row = lambda *a, **kw: None
         # First verify a 1-frame transient blink followed by trigger still present does NOT falsely claim solved
-        wc.loop = lambda timeout=8.5: iter(range(3))
+        wc.loop = lambda timeout=8.5, **kw: iter(range(3))
         blink_only_seq = iter([True, False, True, True])
         wc._puzzle_trigger_still_present = lambda: next(blink_only_seq, True)
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
@@ -1871,7 +1918,7 @@ class TestLiveCalibratedUpgrades:
 
         # Now verify 2 consecutive clear frames after an active pre-cast trigger returns True via SLOT_8
         clicked_slots.clear()
-        wc.loop = lambda timeout=8.5: iter(range(4))
+        wc.loop = lambda timeout=8.5, **kw: iter(range(4))
         clear_seq = iter([True, False, False, False])
         wc._puzzle_trigger_still_present = lambda: next(clear_seq, False)
         assert wc._try_puzzle_grid_slots('石壶嫩苗(地)', element='地', single_shot=True) is True
@@ -1890,7 +1937,7 @@ class TestLiveCalibratedUpgrades:
         wc2.device = SimpleNamespace(image=grid_img, screenshot=lambda: grid_img)
         wc2.minimap = SimpleNamespace(plane=100000, position=(-184.3, -854.8))
         wc2.is_in_main = lambda: True
-        wc2.loop = lambda timeout=10.0: iter(range(2))
+        wc2.loop = lambda timeout=10.0, **kw: iter(range(2))
         wc2._is_puzzle_in_battle = lambda: False
 
         def _fake_nudge(wp, stop=None):
@@ -2196,7 +2243,7 @@ class TestLiveCalibratedUpgrades:
         wc.interact_row = lambda *a, **kw: None
         wc._target_above_ground = lambda s: 1.0
         wc._target_has_lower_ground = lambda s: False
-        wc.loop = lambda timeout=20: iter(range(3))
+        wc.loop = lambda timeout=20, **kw: iter(range(3))
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
 
         hop_calls = []
@@ -2236,7 +2283,7 @@ class TestLiveCalibratedUpgrades:
         wc_p._nudge_goto = lambda *a, **kw: ['arrive']
         wc_p._open_puzzle_reward_chest = lambda *a, **kw: False
         wc_p._try_puzzle_grid_slots = lambda *a, **kw: True
-        wc_p.loop = lambda timeout=20: iter(range(4))
+        wc_p.loop = lambda timeout=20, **kw: iter(range(4))
         wc_p.interact_row = lambda *a, **kw: None
         wc_p.interact_until_gone = lambda *a, **kw: True
         hint_calls = {'n': 0}
@@ -2516,3 +2563,12 @@ def test_explore_level_badge():
     # collection/map/jp_bigmap_100000.webp
     assert parse_explore_level('探索度Iv9') == 9
     assert parse_explore_level('探索度') is None
+
+
+@pytest.mark.parametrize('name, ready', [
+    ('gather/row_bush', True), ('kibo/plate_world_night', True),
+    # The white ring of a skill and a skill cooling down, over sand and wheat: taken for the gold ring of a puzzle
+    ('combat/team_s1_start', False), ('stroll/scan_idle', False), ('stroll/scan_glow_run', False),
+    ('home/scene_bar_two', False), ('base/world_day', False)])
+def test_puzzle_button(name, ready):
+    assert is_puzzle_button_ready(image_load(f'{env.PROJECT_ROOT}/collection/{name}.webp')) is ready

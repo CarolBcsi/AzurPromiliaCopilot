@@ -123,6 +123,12 @@ class TestOnTheX:
         main.aim_x(hold)
         assert hold.offset == AIM_CANCEL[1] and main.device.log[-2:] == ['frame', UP]
         assert not main.aim_cancelled_x and main.aim_let_go == 'in place'
+        # The way back turned the view down (JP 12-31 09:29:10): up to its end, and down from there by what is known
+        assert main.aim_view_lost
+        drags, main.camera_pitch, main.device.touch = [], lambda degrees: drags.append(degrees), None
+        main._level_camera_pitch()
+        assert sum(drags[:-1]) >= 90 + catch.AIM_UP_MOST - 45 and drags[-1] == -catch.AIM_UP_MOST
+        assert not main.aim_view_lost and not main.aim_up
 
     def test_locked_everywhere(self, lock, monkeypatch):
         # One round and no more, up on the X at its end

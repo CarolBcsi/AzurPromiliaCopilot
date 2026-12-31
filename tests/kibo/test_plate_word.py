@@ -197,7 +197,7 @@ def held(monkeypatch, before, after, passed=0., special=False):
     main = FieldCombat.__new__(FieldCombat)
 
     def screenshot():
-        main.device.image = after
+        main.device.image, main.device.frame_time = after.copy(), now[0]
         steps.append('picture')
 
     def loop(timeout):
@@ -207,11 +207,12 @@ def held(monkeypatch, before, after, passed=0., special=False):
 
     main.device = SimpleNamespace(image=before, frame_time=100. - passed, screenshot=screenshot)
     main.loop, main.field_special_now = loop, lambda: steps.append('special kibo') or special
-    main._field_kibo_at = main._field_special_at = 0.
+    main._field_kibo_at, main._field_special_at, main._field_ages = 0., 0., None
     return main.field_start_held(), sum(waited), steps, main
 
 
-@pytest.mark.parametrize('passed, wait', [(0., WORD_SECONDS), (.4, WORD_SECONDS - .4), (3., 0.)])
+@pytest.mark.parametrize('passed, wait', [
+    (0., WORD_SECONDS + field.AGE_ROOM), (.4, WORD_SECONDS + field.AGE_ROOM - .4), (3., 0.)])
 def test_the_word_comes_after_the_plate(sheet, monkeypatch, passed, wait):
     before, after = screen(sheet, LATE_BEFORE)[0], screen(sheet, LATE)[0]
     # No plate at 17:32:14.2, the first of these at 14.9, the second at 15.6
@@ -229,7 +230,11 @@ def test_what_was_not_there_a_moment_ago(sheet, monkeypatch):
     calm = screen(sheet, SHEEP)[0]
     assert held(monkeypatch, calm * 0, calm)[0] == 'new plate'
     assert held(monkeypatch, screen(sheet, SHEEP, (400, 300))[0], calm)[0] == 'new plate'
-    assert held(monkeypatch, screen(sheet, SHEEP, (600, 250))[0], calm)[0] == ''
+    assert held(monkeypatch, screen(sheet, SHEEP, (470, 250))[0], calm)[0] == 'new plate'
+    # One more than before, beside the one that was there: its word may still come
+    two = np.maximum(calm, screen(sheet, SHEEP, (810, 230))[0])
+    assert held(monkeypatch, calm, two)[0] == 'new plate' and held(monkeypatch, two, two)[0] == ''
+    assert held(monkeypatch, screen(sheet, SHEEP, (640, 240))[0], calm)[0] == ''
     # Behind something now: nothing to be seen is no sign of anything
     assert held(monkeypatch, calm, calm * 0)[0] == ''
 
@@ -237,4 +242,5 @@ def test_what_was_not_there_a_moment_ago(sheet, monkeypatch):
 def test_a_special_kibo_of_the_last_look(sheet, monkeypatch):
     calm = screen(sheet, SHEEP)[0]
     why, _, _, main = held(monkeypatch, calm, calm, special=True)
-    assert why == 'special' and main._field_kibo_at == main._field_special_at == pytest.approx(100. + WORD_SECONDS)
+    assert why == 'special' and main._field_kibo_at == main._field_special_at == pytest.approx(
+        100. + WORD_SECONDS + field.AGE_ROOM)

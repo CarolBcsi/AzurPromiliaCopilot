@@ -32,6 +32,32 @@ FLY_UP = Asset(
         ),
     )
 )
+# Follower button: arrow up, the kibo is put away
+FOLLOWER_AWAY = Asset(
+    path=_path_, name='FOLLOWER_AWAY',
+    search=(1201, 615, 1234, 669),
+    match=Template.match_template_luma_glyph,
+    similarity=0.72,
+    template=lambda: (
+        Template(
+            area=(1207, 621, 1228, 663), color=(86, 80, 73)
+            # source='~manual_approach.webp'
+        ),
+    )
+)
+# Follower button: arrow down, the kibo walks with her
+FOLLOWER_OUT = Asset(
+    path=_path_, name='FOLLOWER_OUT',
+    search=(1201, 615, 1234, 669),
+    match=Template.match_template_luma_glyph,
+    similarity=0.72,
+    template=lambda: (
+        Template(
+            area=(1207, 621, 1228, 663), color=(59, 68, 56)
+            # source='~world_night.webp'
+        ),
+    )
+)
 # Mount HUD: sprint/dash button ready (horse icon visible, not on numeric cooldown)
 MOUNT_DASH = Asset(
     path=_path_, name='MOUNT_DASH',

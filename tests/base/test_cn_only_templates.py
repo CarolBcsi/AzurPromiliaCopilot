@@ -22,9 +22,6 @@ base/popup/PREMIUM_FURNITURE_CHECK 星愿家私
 base/popup/TRADE_ERROR_CHECK 交易站操作错误
 battle_pass/SEASON_START 开启本期游记
 battle_pass/SOUL_CONFIRM 确认领取
-combat/state/AUTO_COLLECT_CHECK 自动托管领取原初之流宝箱
-combat/state/COMBAT_FIGHTING 自动战斗
-combat/state/COMBAT_TAKEOVER 玩家接管
 explore/MG_BOWLING_LEAVE 放弃挑战
 explore/MG_BOWLING_LEAVE_CHECK 重新挑战
 explore/MG_CHALLENGE_CHECK 挑战目标
@@ -46,15 +43,10 @@ freebies/SHOP_DAY_CLAIM 可领取
 freebies/SIGNIN_CHECK 的礼赠
 freebies/SURVEY_CHECK 奇波侦查队
 grow/gear/STAR_FILL_CHECK 补齐材料
-grow/kibo/FEED_REFUND 材料返还
 grow/level/LEVEL_CAPPED 星识等级30可
 home/fruit/CROP_ERADICATE 铲除
-home/hatch/HATCH_CARD_SHORT 当前选择的星结卡不足
 home/produce/PRODUCE_LOCKED 前往查看
-home/scene/BUILD_CHECK 建造模式
 home/scene/EXPAND_SUBMIT 提交
-home/totem/TOTEM_CANCEL 取消
-home/totem/TOTEM_UPGRADE 升级
 kibo_grow/EVOLVE_CHECK 奇波成长
 kibo_grow/FACTOR_FULL 因子数量已
 kibo_grow/MUTATION_APPLY 突变 (under its icon)
@@ -65,7 +57,6 @@ kibo_grow/MUTATION_RESULT 因子突变
 kibo_grow/VEIN_BREAK 源脉蜕变
 kibo_grow/VEIN_LEVEL 前往升级
 kiboduel/DUEL_MAP_GUIDE_DESELECT 请取消选择这位对决者
-particle/PICKER_CHECK 选择使用的原料
 story/STORY_SUMMARY_CHECK 剧情梗概
 story/quest/HANDIN_SUBMIT 提交
 trial/GUIDE_MAP_LEVEL 点击地图等级按钮

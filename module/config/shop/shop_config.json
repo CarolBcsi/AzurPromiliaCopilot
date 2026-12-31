@@ -178,6 +178,15 @@
         "value": 20000,
         "ge": 0,
         "le": 9999999
+      },
+      "FreeAbove": {
+        "task": "Shop",
+        "group": "ShopShiny",
+        "arg": "FreeAbove",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 999999999
       }
     },
     "ShopShinySpent": {

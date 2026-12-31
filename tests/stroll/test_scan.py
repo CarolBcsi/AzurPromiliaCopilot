@@ -2,7 +2,7 @@ from alasio.testing.screenshot import image
 
 from assets.stroll.asset import STROLL_SCAN
 from tasks.base.ui import UI
-from tasks.stroll.scan import SCAN_GLOW, is_scan_fired, scan_glow
+from tasks.stroll.scan import SCAN_BUTTON, SCAN_DISC, SCAN_GLOW, is_scan_fired, scan_glow
 
 
 class TestScanButton:
@@ -35,3 +35,15 @@ class TestScanButton:
     def test_bigmap(self, main: UI):
         assert not main.appear(STROLL_SCAN)
         assert not is_scan_fired(main.device.image)
+
+    @image('stroll/scan_idle.webp')
+    def test_no_glow_on_water(self, main: UI):
+        # Water and sky behind the button are as cyan as the glow, 20-425 px on 90 pictures. The icon stays white
+        image = main.device.image.copy()
+        x, y = SCAN_BUTTON
+        disc = image[y - SCAN_DISC:y + SCAN_DISC + 1, x - SCAN_DISC:x + SCAN_DISC + 1]
+        disc[disc.min(axis=2) < 190] = 120, 190, 230
+        assert scan_glow(image) == 0
+        # The glow takes the white
+        disc[:] = 120, 190, 230
+        assert is_scan_fired(image)

@@ -14,6 +14,10 @@ AUTO_COLLECT_CHECK = Asset(
             area=(312, 342, 511, 371), color=(201, 201, 201)
             # source='~crisis_skip_confirm.webp'
         ),
+        Template(
+            lang='jp', area=(273, 337, 547, 357), color=(193, 193, 192)
+            # source='~l3_gear.webp'
+        ),
     )
 )
 # Popup opened by the gear: its X
@@ -30,6 +34,7 @@ AUTO_COLLECT_CLOSE = Asset(
 COMBAT_APPROACH = Asset(
     path=_path_, name='COMBAT_APPROACH',
     match=Template.match_template_luma,
+    similarity=0.7,
     template=lambda: (
         Template(
             area=(25, 111, 92, 132), color=(80, 93, 108)
@@ -73,6 +78,7 @@ COMBAT_AUTO_ON = Asset(
 COMBAT_CHEST_GOAL = Asset(
     path=_path_, name='COMBAT_CHEST_GOAL',
     match=Template.match_template_luma,
+    similarity=0.6,
     template=lambda: (
         Template(
             area=(25, 111, 92, 132), color=(120, 133, 142)
@@ -111,11 +117,15 @@ COMBAT_EXIT = Asset(
 COMBAT_FIGHTING = Asset(
     path=_path_, name='COMBAT_FIGHTING',
     search=(590, 535, 720, 585),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(609, 552, 674, 569), color=(139, 150, 203)
             # source='~s2_lv1_auto.webp'
+        ),
+        Template(
+            lang='jp', area=(608, 551, 696, 571), color=(136, 152, 202)
+            # source='~l2_auto_06.webp'
         ),
     )
 )
@@ -142,7 +152,7 @@ COMBAT_GOAL = Asset(
 COMBAT_STANDBY = Asset(
     path=_path_, name='COMBAT_STANDBY',
     search=(600, 530, 720, 590),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(625, 551, 677, 570), color=(125, 140, 190)
@@ -158,11 +168,15 @@ COMBAT_STANDBY = Asset(
 COMBAT_TAKEOVER = Asset(
     path=_path_, name='COMBAT_TAKEOVER',
     search=(590, 535, 720, 585),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
             area=(609, 552, 674, 569), color=(216, 182, 144)
             # source='~s1_walk1.webp'
+        ),
+        Template(
+            lang='jp', area=(593, 551, 716, 571), color=(202, 168, 126)
+            # source='~l2_take_01.webp'
         ),
     )
 )

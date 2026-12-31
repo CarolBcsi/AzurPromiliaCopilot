@@ -361,7 +361,7 @@ The world map (世界地图) switches between 新芽山谷, 弗利斯城邦 and 
 detail on the right, the detail covers the X and the 世界地图 button.
 """
 from assets.map.bigmap.asset import (  # noqa: E402
-    BIGMAP_DETAIL_CHECK, BIGMAP_GOTO_WORLD, BIGMAP_MARK_CHECK, WORLDMAP_BACK, WORLDMAP_CHECK)
+    BIGMAP_DETAIL_CHECK, BIGMAP_FILTER_CHECK, BIGMAP_GOTO_WORLD, BIGMAP_MARK_CHECK, WORLDMAP_BACK, WORLDMAP_CHECK)
 from module.base.button import ClickButton  # noqa: E402
 
 # The minimap at the top left of the world HUD
@@ -378,6 +378,9 @@ page_bigmap_detail.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
 # 标记点, to place a marker of one's own, opened by a tap on the empty map. Never create one
 page_bigmap_mark = Page(BIGMAP_MARK_CHECK)
 page_bigmap_mark.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
+# 筛选, which markers are drawn: opened by a tap that went beside, nothing is switched there
+page_bigmap_filter = Page(BIGMAP_FILTER_CHECK)
+page_bigmap_filter.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
 page_worldmap = Page(WORLDMAP_CHECK)
 page_bigmap.link(BIGMAP_GOTO_WORLD, destination=page_worldmap)
 page_worldmap.link(WORLDMAP_BACK, destination=page_bigmap)

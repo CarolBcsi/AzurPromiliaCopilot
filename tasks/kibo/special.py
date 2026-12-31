@@ -31,6 +31,8 @@ from tasks.kibo.lost_cards import LostCards
 from tasks.kibo.marker import (
     MARKER_FAR, MARKER_RANGE, MARKER_RANGE_RIDE, MinimapSpecial, SpecialMarker, is_minimap_plain, is_minimap_violet,
     marker_bearing, marker_turn, minimap_special, rare_markers, special_markers)
+from tasks.kibo.plate import guard_plates
+from tasks.kibo.plate_ages import PlateAges
 from tasks.kibo.shiny import RARE_SPECIES, is_rare_name, is_shiny_name  # noqa: F401 (some take it from here)
 from tasks.kibo.special_plate import PlateSearch, SpecialPlate, special_fight_plates, special_plates
 from tasks.kibo.special_record import ELITE_NEAR, SpecialPlaces, elite_at
@@ -51,6 +53,8 @@ PLATE_INTERVAL = 3.
 # With one too, in a thread (PlateSearch): above the bars alone it was read on 47 of 63 pictures of a fight that show
 # it, the bar of a special kibo is missed as often as any other (12-23). Seconds between two searches, and how old the
 # picture of a result may be: on a loaded host a search took up to 5 s (12-25), and a new picture has to confirm it
+# The same for a fight that has begun while no bar is in the picture: on 218 such pictures of 12-29 and 12-30 a search
+# was 5.5 readings, .7 s on this host and up to 3 s when it was loaded, in which nobody fought or dodged
 SEARCH_INTERVAL = 2.
 SEARCH_OLD = 12.
 # A special kibo that was left (the player's setting, no card, out of reach): its marker is not followed again within
@@ -406,6 +410,8 @@ class SpecialWatch(SpecialRideLog):
     _special_plate_time = 0.
     # The PlateSearch of a fight, and the picture it found the word on
     _special_search = None
+    # If this look is one of a fight that has begun: the screen is searched beside it without a bar in sight too
+    _special_beside = False
     _special_plate_image = None
     # The first of these hits, (SpecialSight, screenshot)
     _special_first = None
@@ -513,18 +519,22 @@ class SpecialWatch(SpecialRideLog):
         """
         Returns:
             bool: If two looks show neither a fight nor a special kibo. Up to FIGHT_HIDES after a fight, which hides
-                the marker
+                the marker, and not before every plate in sight is there for WORD_SECONDS: only the word above it
+                tells a 闪光 one
 
         Pages:
             in: page_main
         """
         quiet = Timer(max(FOLLOWER_QUIET, FIGHT_HIDES - (time.time() - self._special_fight_at)), count=1).start()
+        ages = PlateAges()
         for _ in self.loop(timeout=FIGHT_HIDES * 2, skip_first=False):
             if not self.is_in_main():
                 continue
             if self.is_special_unproven() or self.is_special_here():
                 return False
-            if quiet.reached():
+            image = self.device.image
+            ages.look(image, getattr(self.device, 'frame_time', None) or time.time(), guard_plates(image))
+            if quiet.reached() and not ages.is_young():
                 return True
         return False
 
@@ -556,7 +566,22 @@ class SpecialWatch(SpecialRideLog):
             if not self.is_special_hidden() and not self.special_elite_look(elite):
                 return ['is_special_marker']
             return super().goto(*waypoints)
-        keep = KeepOff(elite.position, ELITE_OFF, ELITE_LAND)
+        return self.goto_look(waypoints, KeepOff(elite.position, ELITE_OFF, ELITE_LAND),
+                              lambda: self.special_elite_look(elite), elite.cn)
+
+    def goto_look(self, waypoints, keep, look, name):
+        """
+        MapControl.goto() with a look on the way, from outside the alarm of what stands at its end.
+
+        Args:
+            waypoints (list[Waypoint]):
+            keep (KeepOff): The place, and the metres from it the look is from
+            look (callable): If nothing special showed, with the HUD there
+            name (str): Of the place, for the log
+
+        Returns:
+            list[str]: As MapControl.goto(), 'is_special_marker' in place of the rest if the look showed one
+        """
         results = super().goto(*waypoints[:-1], replace(waypoints[-1], keep_off=keep))
         if not results or results[-1] != 'arrive':
             return results
@@ -566,13 +591,13 @@ class SpecialWatch(SpecialRideLog):
             self.ui_additional()
         else:
             # No look without it, and she is not where the way was to end
-            logger.warning(f'Elite {elite.cn}: no HUD {ELITE_OFF:.0f} m from it')
+            logger.warning(f'{name}: no HUD {keep.metres:.0f} m from it')
             return [*results[:-1], 'timeout']
         # The corners inside that distance are still ahead
         reached = len(waypoints) - 1
-        while reached and math.dist(waypoints[reached - 1].position[:2], elite.position) < ELITE_OFF:
+        while reached and math.dist(waypoints[reached - 1].position[:2], keep.position) < keep.metres:
             reached -= 1
-        rest = super().goto(*waypoints[reached:]) if self.special_elite_look(elite) else ['is_special_marker']
+        rest = super().goto(*waypoints[reached:]) if look() else ['is_special_marker']
         return ['arrive'] * reached + rest
 
     def special_elite_ahead(self, end):
@@ -777,12 +802,15 @@ class SpecialWatch(SpecialRideLog):
         """
         Returns:
             list[SpecialPlate]: Plates with the word SPECIAL, in a fight and close by no marker shows. Beside the bars
-                of a fight they come from a picture up to SEARCH_OLD s ago, a look at this one has to confirm them
+                of a fight, and all through one that has begun, they come from a picture up to SEARCH_OLD s ago, a look
+                at this one has to confirm them
         """
         from tasks.combat.enemy import enemy_bars
         image, self._special_plate_image = self.device.image, None
         bars = enemy_bars(image)
-        plates = special_fight_plates(image, bars) if bars else []
+        # While she fights the main thread reads only where the glow itself shows
+        beside = self._special_beside and not self._special_hits
+        plates = special_fight_plates(image, bars, pale=not beside) if bars else []
         if plates:
             return plates
         now = time.time()
@@ -792,14 +820,24 @@ class SpecialWatch(SpecialRideLog):
         found = self._special_plate_found(now)
         if found:
             return found
-        if bars:
-            if now - self._special_plate_time >= SEARCH_INTERVAL and self._special_search.start(image, now):
+        if bars or self._special_beside:
+            if now - self._special_plate_time >= SEARCH_INTERVAL and self._special_search.start(
+                    image, now, bars if beside else ()):
                 self._special_plate_time = now
             return []
         if now - self._special_plate_time < PLATE_INTERVAL:
             return []
         self._special_plate_time = now
         return special_plates(image)
+
+    def special_search_found(self):
+        """
+        Wait for the search beside a fight, before the view turns or the fight is over
+
+        Returns:
+            bool: If it found the word, the next look tells
+        """
+        return self._special_search is not None and self._special_search.found(SEARCH_OLD)
 
     def _special_plate_found(self, now):
         """

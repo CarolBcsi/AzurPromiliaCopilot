@@ -576,7 +576,11 @@ class Chores:
                 for n in (40000, 260000)]
         return [(600, 200, pays[0], 1, 1), (600, 340, pays[1], 1, 1)]
 
+    order_handed = None
+
     def order_submit_one(self, button):
+        # HomeOrder.order_of()
+        self.order_handed = {456: self.order_cards()[1][2]}.get(button.area[1])
         return self.done
 
     def sale_one(self, offer, used):
@@ -745,7 +749,6 @@ class TestNotes:
 
     def test_income_off(self, tmp_path, monkeypatch):
         main = task('off', tmp_path, monkeypatch)
-        main.order_cards = None
         main.loop_begin()
         assert main.order_submit_one(SimpleNamespace(area=(601, 456, 700, 480)))
         assert main.sale_one(SimpleNamespace(proceeds=49950), 0)

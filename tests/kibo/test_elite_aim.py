@@ -43,7 +43,8 @@ class _Fight(KiboCatchUI):
     def off(self):
         return self.x - AIM_GAIN * self.hold.offset[0], self.y - AIM_GAIN_Y * self.hold.offset[1]
 
-    def bars(self, image):
+    def bars(self, image, star=False):
+        assert star, 'star-link mode shows them large'
         x, y = self.off
         return [EnemyBar(round(CROSSHAIR[0] + x - 50), round(CROSSHAIR[1] + y - 100 * ELITE_BODY), 100, 5)] \
             if abs(x) < 500 else []
@@ -80,6 +81,12 @@ class TestAim:
         assert not gone.aim_elite_find(gone.hold) and [x for x, _ in gone.moves] == list(ELITE_TURNS)
         left = fight(-700)
         assert not left.aim_elite(left.hold) and left.aim_elite_find(left.hold)
+
+    def test_a_pointer_at_the_edge(self, fight, monkeypatch):
+        """What fights her out of the picture: that side first"""
+        monkeypatch.setattr(catch, 'enemy_pointers', lambda image: [(1147, 390)])
+        ui = fight(700)
+        assert ui.aim_elite_find(ui.hold) and ui.moves[0][0] == catch.ELITE_POINTER and len(ui.moves) <= 4
 
     @pytest.mark.parametrize('look', ['special_fight_plates', 'special_markers'])
     def test_a_special_kibo_beside_it(self, fight, monkeypatch, look):

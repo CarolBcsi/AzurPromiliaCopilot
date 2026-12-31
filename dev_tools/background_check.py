@@ -67,12 +67,16 @@ GLYPH_SHARE = 0.6
 TEMPLATE_KINDS = {
     'weak': 'the background behind it changes on the screenshots we have, and it is lost on some scenes',
     'once': 'lost on some scenes, only one or two screenshots of it to tell whether its background changes',
+    'gap': 'lost on some scenes, but its similarity lies between the lowest of it on all backgrounds seen and the '
+           'highest of anything else, both numbers in the note',
+    'unmatched': 'nothing looks for it by its picture: only its place is tapped, or a detector takes the picture',
     'panel': 'lost on some scenes, but it had the same background on all screenshots, a panel of its own',
     'dark': 'no white glyph: dark text or a colored icon, the scenes cannot be tried',
 }
 DETECTOR_KINDS = {
     'weak': 'depends on the background, known to miss or to see things on some scenes',
     'scene': 'looks at things over the scene, not tried on the scenes yet',
+    'measured': 'looks at things over the scene, compared with what is on real screenshots of many places, in the note',
     'panel': 'looks at an opaque page or panel',
     'data': 'no screenshot: templates, tables, routes, or a picture it made itself',
 }
@@ -222,6 +226,8 @@ PIXEL_OPS = re.compile(
     r'\b(inRange|connectedComponents|findContours|cvtColor|matchTemplate|filter2D|HoughCircles|Canny'
     r'|least_channel|white_mask)\b'
     r'|\.(sum|mean|max|min|any|all|std)\(axis|np\.(flatnonzero|convolve|argmax|count_nonzero)\b')
+# Two pictures compared with each other: if it is another one, or she moved. Nothing is looked for in it
+ANOTHER_PICTURE = re.compile(r'np\.count_nonzero\(cv2\.absdiff\([^()]*\)\.max\(axis=2\) > \d+\)')
 THRESHOLD = re.compile(r'[<>]=?\s*-?\.?\d')
 # The rounds of the minigames are counted by file, each reads its own board
 BY_FILE = 'tasks/explore/minigames/'
@@ -269,7 +275,7 @@ def detectors_of(source):
             if isinstance(child, ast.ClassDef):
                 walk(child, f'{prefix}{child.name}.')
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                body = '\n'.join(lines[child.lineno - 1:child.end_lineno])
+                body = ANOTHER_PICTURE.sub('', '\n'.join(lines[child.lineno - 1:child.end_lineno]))
                 if PIXEL_OPS.search(body) and THRESHOLD.search(body):
                     names.append(prefix + child.name)
 
@@ -329,6 +335,8 @@ CASES = {
     'tasks/combat/enemy.py:enemy_bars': [case(function('tasks.combat.enemy', 'enemy_bars'))],
     'tasks/combat/enemy.py:elite_bars': [case(function('tasks.combat.enemy', 'elite_bars'))],
     'tasks/combat/enemy.py:_elite_bar': [case(function('tasks.combat.enemy', 'elite_bars'))],
+    'tasks/combat/enemy.py:_star_bars': [case(function('tasks.combat.enemy', 'elite_bars', True))],
+    'tasks/combat/enemy.py:red_bars': [case(function('tasks.combat.enemy', 'red_bars'))],
     'tasks/combat/enemy.py:_pointers': [
         # The templates of enemy_pointers(). A shape of white alone is lost on the lightest sky, this one has its shadow
         case(function('tasks.combat.enemy', 'enemy_pointers', read=bool),

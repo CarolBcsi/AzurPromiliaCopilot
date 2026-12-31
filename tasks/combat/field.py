@@ -25,10 +25,13 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.pauses import FightPauses
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
+from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import PLATE_READ_MOST, KiboPlate, guard_levels, guard_missed, guard_plates, plate_scale
+from tasks.kibo.plate_ages import PlateAges
+from tasks.kibo.plate_view import PLATE_NEAR
 from tasks.kibo.shiny import (
-    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_ordinary, plate_word, sprint_plates,
-    unproven_strict)
+    PROOF_ORDINARY, WORD_SECONDS, enemy_proof, is_rare_name, is_shiny_name, plate_name, plate_ordinary, plate_word,
+    sprint_plates, unproven_strict)
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lock_unseen, is_lockon_active, lock_star
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.map.resource.resource import bearing
@@ -58,6 +61,8 @@ SKILL_INTERVAL = 4
 ULTIMATE_INTERVAL = 6
 # Seconds a member fights before the next one comes in, members entering the field use their tag-in skill
 SWITCH_INTERVAL = 25
+# Seconds after a change, or after the fight by hand began, until a low member may be changed
+URGENT_SWITCH = 1.4
 
 # Nothing left on screen this long after fighting: the fight is over
 FIELD_END = 5
@@ -75,6 +80,14 @@ KIBO_GUARD_AREA = (150, 60, 1100, 600)
 KIBO_GUARD_HUD = (800, 290, 1280, 720)
 KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
 KIBO_PLATE_PERSIST_PX = 160
+# Seconds the picture right before a hit may be older than the clock is
+AGE_ROOM = .1
+# Looks in a row at low HP that a plate which is too young keeps her from changing the member, she gets away then
+YOUNG_LOW = 4
+# Seconds a cast beside a plate that is not read is waited with, a leaf or a lamp before it may go
+CAST_SECONDS = 12.
+# The same where that was in vain on several visits
+CAST_SECONDS_LATER = 3.
 # Before a fight is started (field_fight(provoke=True)) the 「Lv.」 of a plate is looked for all over the screen,
 # between the buttons too: lock-on takes a kibo from there as well. Up to the very top: that is where a tall kibo right
 # beside her has it (小黑小白, live 12-28 19:17, its icon at y 11). On 6500 pictures of the world of 12-25 to 12-28
@@ -213,6 +226,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     _field_own = False
     # If the star of lock-on is not over the plate of an enemy of the task on the last look
     _field_lock_other = False
+    # field_ages()
+    _field_ages = None
+    # If the view may have turned after each lock-on. False for a task that measures it and resets field_ages() itself
+    FIELD_LOCK_TURNS = True
     # When a kibo was last seen by field_fight()
     _field_kibo_at = 0.
     # The same for a special kibo alone
@@ -241,6 +258,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     # special kibo: it is not hit, whatever SpecialKibo.Unproven says (the owner's rule, 12-24). Until the plate of an
     # enemy of this task was read and attacked
     _field_turned = False
+    # If a scan for a special kibo right before this fight was cut or did not end: a fight without a boss begins with
+    # single hits, until a look WORD_SECONDS into it shows nothing doubtful
+    _field_scan_cut = False
     # time.time() of the first look at a fight in the last field_fight(), 0. without one
     _field_begun_at = 0.
     # When the last picture without any sign of a fight was taken
@@ -348,7 +368,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         ]
         if starting:
             plates += guard_levels(self.device.image, area=KIBO_START_AREA, known=plates)
+        self.field_ages().look(self.device.image, getattr(self.device, 'frame_time', None) or time.time(), plates)
         return plates
+
+    def field_ages(self):
+        """
+        Returns:
+            PlateAges: How long the plates of field_plates_shown() are there
+        """
+        if self._field_ages is None:
+            self._field_ages = PlateAges()
+        return self._field_ages
 
     def field_start(self, plates, locked):
         """
@@ -412,6 +442,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if self._field_lock_kept:
             # Still on from before: a tap would let go (12-24 00:32: on, off and on again in one visit)
             return
+        if self.FIELD_LOCK_TURNS:
+            # Which plate is which afterwards is not known
+            self.field_ages().moved()
         for _ in range(2):
             gold = self.is_field_locked_on()
             self.field_tap(FIGHT_LOCKON)
@@ -579,22 +612,24 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     def field_start_held(self):
         """
         The last looks before a hit on something that does not fight yet. The word SPECIAL comes a moment after its
-        plate, and the name of a 闪光 kibo is the plain one: every plate on screen has to be there for WORD_SECONDS and
-        have nothing written above it. field_special_now() comes last, right before the hit.
+        plate, and the name of a 闪光 kibo is the plain one: every plate on screen has to be there for WORD_SECONDS
+        (PlateAges, one that comes up beside another too) and have nothing written above it. field_special_now() comes
+        last, right before the hit.
 
         Returns:
             str: What holds the hit back, '' if nothing does
         """
-        before = self.field_plates_shown()
-        rest = 0. if self.is_field_start_seen(before) else \
-            WORD_SECONDS - time.time() + (getattr(self.device, 'frame_time', None) or time.time())
-        if rest > 0:
-            for _ in self.loop(timeout=Timer(rest)):
-                pass
+        before, ages = self.field_plates_shown(), self.field_ages()
+        # Without a plate too: that of what is locked on may still come
+        rest = (ages.rest() if before else WORD_SECONDS) - time.time() + ages.shown
+        if rest > 0 and not self.is_field_start_seen(before):
+            # Looked at meanwhile, else one that walks is another one afterwards
+            for _ in self.loop(timeout=Timer(rest + AGE_ROOM)):
+                self.field_plates_shown()
         self.device.screenshot()
         for plate in self.field_plates_shown():
-            if all(math.dist(plate.icon, other.icon) > KIBO_PLATE_PERSIST_PX for other in before):
-                logger.info(f'{plate} was not there a moment ago, another look before the first hit')
+            if ages.age(plate) < WORD_SECONDS:
+                logger.info(f'{plate} is there for {ages.age(plate):.1f}s only, another look before the first hit')
                 return 'new plate'
             if plate_word(self.device.image, plate):
                 logger.info(f'Something is written above {plate}, another look before the first hit')
@@ -607,6 +642,65 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             logger.info('Under the sprint button may be the word SPECIAL, another look before the first hit')
             return 'word'
         return ''
+
+    def field_cast_held(self, seconds=CAST_SECONDS):
+        """
+        Before a kibo skill that is no hit at anybody, for a puzzle or a grass: it reaches what stands around. Waited
+        for until every plate in sight is there for WORD_SECONDS and nothing on it may be a sign of a special kibo.
+
+        Args:
+            seconds (float): As long as that is waited for
+
+        Returns:
+            str: What still holds the cast back, '' if nothing does. It says nothing about the next visit
+
+        Pages:
+            in: page_main
+        """
+        why = ''
+        for _ in self.loop(timeout=seconds, skip_first=False):
+            plates = self.field_plates_shown()
+            why = 'a plate too young' if self.field_ages().is_young() else \
+                next(filter(None, (self.field_cast_doubt(plate) for plate in plates)), '')
+            if not why and self.field_ages().is_young():
+                # The names were read by now, and one is another kibo than on the look before
+                why = 'a plate too young'
+            if not why and plates and self.field_special_now():
+                why = 'special'
+            if not why or why == 'special':
+                break
+        if why:
+            logger.info(f'No cast of a kibo skill here now: {why}')
+        return why
+
+    def field_cast_doubt(self, plate):
+        """
+        A cast is not aimed at the kibo of a plate, so one that is not read does not matter by itself: an enemy has no
+        kibo name, and a far name is read on one look of two. A special one has the word above it, or its name says it.
+
+        Args:
+            plate (KiboPlate): On this screenshot, there for WORD_SECONDS
+
+        Returns:
+            str: Why it may be a special kibo, '' if nothing says so
+        """
+        image = self.device.image
+        if word := plate_word(image, plate):
+            return word
+        text, why = plate_ordinary(image, plate)
+        if not why or why in ('special', 'word'):
+            return why
+        name = plate_name(image, plate)
+        if any(is_shiny_name(read) or is_rare_name(read) for read in (name, text)):
+            return 'special'
+        if why in ('place', 'colour'):
+            # Something may stand before the name, or it has not the colour of an ordinary one
+            return why
+        if (plate_scale(image, plate) or plate.scale) < PLATE_NEAR or not name:
+            # Far away, or an enemy: that one has a level and nothing below it
+            return ''
+        # One or two glyphs right here are most often a part of a kibo name (「菇」, 「噜赠」), the next look reads more
+        return why if len(name) <= 2 or KiboSpecies.find_ocr(name) is not None else ''
 
     def field_missed_look(self, known, reads=None):
         """
@@ -660,6 +754,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             tuple | None: Where it is, None if none is known near
         """
         return None
+
+    def field_special_pending(self):
+        """
+        Before the view turns, or a fight is over: a look for a special kibo that runs beside it is waited for
+
+        Returns:
+            bool: If it found one, the next look tells
+        """
+        return False
 
     def field_special_marker(self):
         """
@@ -868,7 +971,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         if urgent and 'switch' in (self._control_pending or {}):
             return False
         since = self._field_switch.current_time()
-        if since < (1.4 if urgent else 3):
+        if since < (URGENT_SWITCH if urgent else 3):
             return False
         low = hp is not None and hp < FIELD_SWITCH_HP
         if not low and since < SWITCH_INTERVAL:
@@ -1010,7 +1113,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             # The restart link is lower when a second objective is present. Never press it.
             challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
                          and get_button(MG_SUBMAP_RESTART).match_template(
-                             self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+                             self.device.image, search=(16, 282, 140, 372)))
             seen = bool(seen or fighting or challenge)
             if fighting and not fought:
                 fought = True
@@ -1160,6 +1263,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self.field_timers_reset()
         fought = False
         locked = False
+        # Until then nothing is hit beside a plate that is too young, only what is locked on afterwards
+        young_until = 0.
+        # Single hits only, see _field_scan_cut
+        careful = boss is None and self._field_scan_cut
         start = time.time()
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
@@ -1239,7 +1346,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     continue
 
                 asked = time.time()
-                special = self.field_special_kibo()
+                # Before the first enemy fights, and after a turn until it is known who does, each look is waited for
+                self._special_beside = fought and not self._field_turned
+                try:
+                    special = self.field_special_kibo()
+                finally:
+                    self._special_beside = False
                 pauses.search += time.time() - asked
                 if special is not None:
                     self._field_kibo_at = self._field_special_at = time.time()
@@ -1390,6 +1502,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     )
                 )
                 last_plates = plates
+                # A special kibo may be beside the fight and its word not there yet
+                young = boss is None and self.field_ages().image is self.device.image and self.field_ages().is_young()
+                if careful and fought and time.time() >= young_until and not (
+                        near or young or self.field_special_pending()):
+                    careful = False
+                    logger.info(f'Nothing doubtful on this look: skills and the ultimate from now on, '
+                                f'{time.time() - self._field_begun_at:.1f}s into the fight')
+                single = young or careful and boss is None
                 if boss is not None:
                     # The combo can fade while hits still land. Count small hits together on the bar shown.
                     progress = False
@@ -1466,6 +1586,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self.device.screenshot_interval_set('combat')
                     if not fought:
                         self._field_begun_at = time.time()
+                        young_until = time.time() + WORD_SECONDS
                     fought = True
                     self._field_turned = False
                     idle.clear()
@@ -1540,7 +1661,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             break
                         continue
                     # By hand the controller swaps a low member itself
-                    if not manual and self.field_switch(hp):
+                    if not manual and not single and self.field_switch(hp):
                         low_hp_streak = 0
                         continue
                     # Require >=2 consecutive low-HP frames (outside tag-in flash) before urgent swap/retreat;
@@ -1550,8 +1671,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         or now_hp - last_ctrl_switch_at < 1.6
                         or (manual and 'switch' in (self._control_pending or {}))
                     )
-                    if critical and low_hp_streak >= 2 and not in_grace:
-                        if manual and self.field_switch(hp, urgent=True):
+                    # The one input beside single hits that `careful` allows: a retreat from a camp ends the farm run.
+                    # So a healthy member gets the moment until one may be changed, as at the start of the fight
+                    in_grace = in_grace or critical and careful and not young and (
+                        not manual or self._field_switch.current_time() < URGENT_SWITCH)
+                    if critical and low_hp_streak >= (YOUNG_LOW if young else 2) and not in_grace:
+                        if manual and not young and self.field_switch(hp, urgent=True):
                             low_hp_streak = 0
                             urgent_grace.reset()
                             continue
@@ -1561,7 +1686,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self.field_retreat()
                             result = 'retreat'
                             break
-                    if auto and catch_hp <= 0:
+                    if auto and single:
+                        # Its skills reach what stands beside: a push of the joystick takes over
+                        self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                    elif auto and catch_hp <= 0:
                         # Native auto battle has it (skipped in catch_hp mode so APC owns the cutoff)
                         self.control_release()
                         continue
@@ -1572,6 +1700,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if boss is None and self.field_far_walk(bars):
                         pauses.why = 'far'
                         self._manual_locked = False
+                        continue
+                    if young and (time.time() < young_until or critical or not self.is_field_locked_on()):
+                        # A dodge and the lock-on, no hit
+                        pauses.why = 'young plate'
+                        self.control_guard_step(lock=bool(bars) and not self.is_field_locked_on())
                         continue
                     if boss_unknown:
                         # The value of a look before says nothing about the hits since: 85.8 % stayed in the log while
@@ -1612,13 +1745,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self._field_elite_left = False
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
+                    elif single:
+                        # Nothing that reaches beside the one that is locked on
+                        act = self.control_step(bars, throttle=throttle, basic=True)
                     else:
                         act = self.control_step(bars, throttle=throttle)
                     if catch_hp > 0:
                         hp_text = f'{eff_boss_hp:.1%}' if eff_boss_hp is not None else '?'
                         logger.info(f'[BossWeaken] {act} at {hp_text}{" (throttle)" if throttle else ""}')
-                    if throttle and critical and 'switch' in (self._control_pending or {}):
-                        # Throttling skips control_plan(), but a dropped defensive switch still needs its retry.
+                    if ((throttle or careful and not young) and critical
+                            and 'switch' in (self._control_pending or {})):
+                        # Throttling and single hits skip control_plan(), but a dropped defensive switch still needs its
+                        # retry
                         retry = self._control_switch_pending(now_hp)
                         if retry is not None and self.control_switch_to(retry, now_hp):
                             act = 'switch'
@@ -1671,6 +1809,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
                             self.field_tap(FIGHT_LOCKON)
                         idle.start()
+                    if idle.reached() and self.field_special_pending():
+                        continue
                     if self.FIELD_LOOK_ROUND and boss is None and idle.reached():
                         if bars:
                             # On its first look, the next one tells if an enemy fights there
@@ -1987,6 +2127,9 @@ class FieldWorldGuard:
             return None
         return self.rare_near() or special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
                                                      since=time.time() - SPECIAL_KIBO_AGE)
+
+    def field_special_pending(self):
+        return self.special_search_found()
 
     def field_special_marker(self):
         return self.handle_special_marker()

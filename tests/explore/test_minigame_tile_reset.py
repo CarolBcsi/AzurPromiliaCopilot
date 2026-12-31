@@ -44,7 +44,7 @@ def _board(monkeypatch, frames, texts=_TEXT):
 def test_t08_abandon_only_the_current_partial_board_and_wait_for_reset(monkeypatch, after, reset):
     board = _board(monkeypatch, [8, _RESET, (), _RESET, _RESET, _RESET, *after])
     assert board._restart_entry() is reset
-    board.ui.appear_then_click.assert_called_once_with(MG_SUBMAP_RESTART, similarity=.78)
+    board.ui.appear_then_click.assert_called_once_with(MG_SUBMAP_RESTART)
     board.ui.device.click.assert_called_once_with(MG_BOWLING_LEAVE)
 
 

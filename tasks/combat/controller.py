@@ -148,6 +148,8 @@ THROTTLE_TAP_PAUSE = 0.6
 THROTTLE_SWAP_HP = 0.2
 # Seconds after a dodge before the next one that no wind-up asks for
 EVADE_COOLDOWN = 1.2
+# Seconds between two taps on lock-on while nothing may be hit (control_guard_step)
+GUARD_LOCK_SECONDS = 1.5
 # Boss invulnerability / HP-lock detection: boss HP strictly flat for >= 2.5 s while hits are landing.
 # Auto-releases for a probe window after HP_LOCK_MAX_SECONDS (6.5 s total = 4.0 s hold) so a mobile
 # charging World Boss (e.g. 猎燃狂鲨 / 炎鬃霸主) that dashed out of melee range never deadlocks skills/bursts.
@@ -528,6 +530,7 @@ class CombatController:
     _control_last_action = ''
     # The enemy locked on to in this fight
     _manual_locked = False
+    _control_guard_lock = 0.
     # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
     # by the task once it selected its stage; () if not known (field fights)
     combat_enemies = ()
@@ -1663,6 +1666,30 @@ class CombatController:
         self.control_tap(FIGHT_EVADE, wait_ms=wait)
         return 'evade'
 
+    def control_guard_step(self, lock=False):
+        """
+        One look of the fight by hand without a hit: a dodge, or the lock-on for the hits after it.
+
+        Args:
+            lock (bool): If lock-on is to be tapped
+
+        Returns:
+            str: The input made
+        """
+        from tasks.combat.field import FIGHT_LOCKON
+        now = time.time()
+        self.control_release()
+        self.device.stuck_record_clear()
+        attack = self._control_wind_up(now)
+        if attack.stage:
+            return self._control_dodge(now, attack)
+        if lock and now - self._control_guard_lock >= GUARD_LOCK_SECONDS:
+            self._control_guard_lock = now
+            self.control_tap(FIGHT_LOCKON)
+            self._manual_locked = True
+            return 'lockon'
+        return 'wait'
+
     def control_step(self, bars, approach=False, throttle=False, no_burst=False, no_kibo=False, basic=False):
         """
         One look of the fight by hand and the one input it calls for.
@@ -1675,8 +1702,8 @@ class CombatController:
             no_burst (bool): Suppress ultimate and kibo bursts even during Stage 1 weakening so
                 over-leveled teams do not burst a WorldBoss from >50% straight to 0%
             no_kibo (bool): The own kibo does not join in: no kibo burst, no 星结合击
-            basic (bool): Only basic attacks, lock-on and dodges on this look: no skill, ultimate or kibo, and nobody
-                tags in with an entry skill
+            basic (bool): Only single basic attacks, lock-on and dodges on this look: no skill, ultimate or kibo, and
+                nobody tags in with an entry skill
 
         Returns:
             str: The input made
@@ -1748,7 +1775,7 @@ class CombatController:
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
         state_hold = self.control_state_hold and member is not None and member.profile.state_hold \
             and now < member.state_until - STATE_MARGIN
-        hold = (not throttle) and (
+        hold = not throttle and not basic and (
             self.control_attack == 'hold' or state_hold
             or (now < self._control_followup and self._control_followup_hold)
         )
@@ -1850,7 +1877,7 @@ class CombatController:
                 action = 'attack'
             else:
                 action = 'wait'
-        elif now < self._control_followup:
+        elif now < self._control_followup and not (basic and self._control_followup_hold):
             # The follow-up of a skill or an entry: attack, or the attack held
             if self._control_followup_hold:
                 self.control_hold()
