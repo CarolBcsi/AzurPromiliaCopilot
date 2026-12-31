@@ -824,7 +824,7 @@ class TestGuard:
         ((499, 227), 10, {}, True), ((475 + 24, 230), 11, {}, True),
         ((499, 180), 10, {}, False), ((540, 227), 10, {}, False), ((499, 330), 10, {}, False),
         # Too far off for the plates of others to show, not read, or another one about
-        ((499, 227), 25, {}, False), ((499, 227), 0, {}, False),
+        ((499, 227), 25, {}, False), ((499, 227), 14, {}, False), ((499, 227), 0, {}, False),
         ((499, 227), 10, {'plates': [('火岩灵', (900, 290))]}, False),
         ((499, 227), 10, {'plates': [('', (500, 160))]}, False),
         ((499, 227), 10, {'bars': [(600, 200, 80, 4)]}, False), ((499, 227), 10, {'near': True}, False)])

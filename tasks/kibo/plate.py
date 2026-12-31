@@ -530,7 +530,7 @@ def guard_levels(image, area=PLATE_AREA, known=(), fine=False, tracker=True, sca
 def starlink_plates(image, similarity=LEVEL_STARLINK_LEAST):
     """
     The plates of star-link mode, for an aim: no tracker of the quests stands there, and one next to her is large. On
-    12-31 five of nine aims at a calm 珍迹 kibo ended without a sign, its plate in the picture on three of them: left in
+    12-31 five of nine aims at a calm 珍迹 kibo ended without a sign, its plate in the picture on four of them: left in
     the area of the tracker, 4.2 large, or pale before a white wall. Read the name before anything is thrown.
 
     Args:

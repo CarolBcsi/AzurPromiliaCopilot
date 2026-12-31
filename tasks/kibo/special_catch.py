@@ -329,6 +329,8 @@ RARE_LOCK_SECONDS = 2.5
 # kibo with its plate over the same star keeps her from hitting. Aside in px, below as a share of that
 RARE_STAR_LEAST = 38
 RARE_MARKER_STAR = (22, .55, 1.5)
+# No hit by its marker beyond this, metres: that star was seen up to 11
+RARE_STAR_METRES = 12
 # Its marker takes the place of its plate from about 10 m on: metres up to which that is enough for a card and for the
 # star, the plates of ordinary kibo show at least as far. The number is misread under the rate, so the last one from
 # CATCH_METRES to MARKER_RANGE counts for some seconds
@@ -3886,7 +3888,7 @@ class SpecialKiboCatch(EliteWeaken):
             bool: If the star is where the kibo with that marker is
         """
         markers = [marker for marker in self.sign_markers() if not marker.side]
-        if len(markers) != 1 or not self.is_rare_marker_near():
+        if len(markers) != 1 or self._rare_marker_at[0] > RARE_STAR_METRES or not self.is_rare_marker_near():
             return False
         (x, y), (aside, least, most) = markers[0].point, RARE_MARKER_STAR
         below = MARKER_BODY / max(self._rare_marker_at[0], 1)
