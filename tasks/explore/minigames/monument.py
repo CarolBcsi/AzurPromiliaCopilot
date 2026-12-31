@@ -35,9 +35,12 @@ TABLET_SURE, PILLAR_SURE = 2., 2.8
 # The game draws a thin white line around the object the first row belongs to. px
 OUTLINE_WHITE = 225
 OUTLINE_AREA = (200, 120, 1190, 600)
-# What else has thin white lines there: the rows, the team, the goals, the rings of the two skills
-OUTLINE_HUD = ((728, 190, 1000, 408), (1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447),
-               (855, 538, 947, 630))
+# What else has thin white lines there: the team, the goals, the rings of the two skills
+OUTLINE_HUD = ((1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447), (855, 538, 947, 630))
+# The rows, 50 high each and all of them around this height
+OUTLINE_ROWS, OUTLINE_ROW_Y = (722, 1000), 364
+# So long a piece of an upright line is the side of a tablet. The sides of a pillar lean, none had one on 120 pictures
+OUTLINE_SIDE = 41
 OUTLINE_LEAST = 80
 # Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
 # what else is white in a scene mostly have more
@@ -79,27 +82,30 @@ def which_actions(here, tablets, pillars, count, outlined=None):
     return [first] + [other if near[first] == 1 else None] * (count - 1)
 
 
-def outlined_object(image):
+def outlined_object(image, count=1):
     """
     Args:
         image: Screenshot, RGB
+        count (int): Rows on the screen
 
     Returns:
-        str | None: The CN word of the object with the outline of the first row: a tablet is a box as high as she is,
-            with two upright sides, a pillar is flat and wide. None if there is none, or it is neither
+        str | None: The CN word of the object with the outline of the first row: a tablet is a box with upright sides, a
+            pillar is flat and wide. None if there is none
     """
     x1, y1, x2, y2 = OUTLINE_AREA
     white = (image[y1:y2, x1:x2].min(axis=2) >= OUTLINE_WHITE).astype(np.uint8)
     solid = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
     white[cv2.dilate(solid, np.ones((7, 7), np.uint8)) > 0] = 0
-    for left, top, right, bottom in OUTLINE_HUD:
-        white[max(top - y1, 0):bottom - y1, max(left - x1, 0):right - x1] = 0
-    parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
-    sizes = [(wide, high) for _, _, wide, high, area in parts.tolist()
-             if max(wide, high) >= OUTLINE_LEAST and area <= OUTLINE_THIN * (wide + high)]
-    if any(high >= 100 and wide <= .35 * high for wide, high in sizes):
+    rows = OUTLINE_ROWS[0], OUTLINE_ROW_Y - 25 * count, OUTLINE_ROWS[1], OUTLINE_ROW_Y + 25 * count
+    for left, top, right, bottom in (*OUTLINE_HUD, rows):
+        white[max(top - y1, 0):max(bottom - y1, 0), max(left - x1, 0):right - x1] = 0
+    # 10215 JP 12-31 21:30: her kibo stood before the one side and the rows before the other, 65 px of it were left
+    if cv2.morphologyEx(cv2.dilate(white, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN,
+                        np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
         return PUSH[0]
-    if sizes and all(wide > .5 * high for wide, high in sizes):
+    parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
+    if any(max(wide, high) >= OUTLINE_LEAST and area <= OUTLINE_THIN * (wide + high)
+           for _, _, wide, high, area in parts.tolist()):
         return PRESS[0]
     return None
 
@@ -386,7 +392,7 @@ class MonumentSquare:
         fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
         if fix.position is None or not fix.local or fix.plane != self.spec.plane:
             return [None] * count
-        outlined = outlined_object(self.ui.device.image)
+        outlined = outlined_object(self.ui.device.image, count)
         words = which_actions(fix.position, self.tablets, self.pillars, count, outlined)
         logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}, the outline is on {outlined}')
         return words
@@ -1064,6 +1070,23 @@ class MonumentSquare:
                 stable = 0
         return False
 
+    def _other_row(self, step):
+        """
+        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by. Put it back.
+
+        Returns:
+            bool: If it is as before, and the push can be tried again
+        """
+        here = self.ui.minimap.position
+        if game_lang() != 'jp' or here is None or not self.ui.is_in_main() or not self._active():
+            return False
+        near = [p for p in self.pillars if math.dist(here, p[:2]) <= PILLAR_REACH]
+        if len(near) != 1:
+            return False
+        logger.info(f'T13 pl={self.spec.id}: no slide from {here}, back with the pillar at {near[0][:2]} and once more')
+        self.raised.symmetric_difference_update(near)
+        return self._toggle(near[0])
+
     def _check_slide(self, step):
         """Check release at the origin and count each newly occupied destination twice."""
         from tasks.explore.minigames.runner import find_safe_interact_row, parse_progress_pair
@@ -1207,7 +1230,12 @@ class MonumentSquare:
                 pushed = push_second(self, plan[0], step)
             if pushed is None:
                 pushed = self._pose(step, PUSH)
-            if not pushed or not self._check_slide(step):
+            solved = self.solved
+            slid = pushed and self._check_slide(step)
+            if pushed and not slid and self._other_row(step):
+                self.solved = solved
+                slid = self._pose(step, PUSH) and self._check_slide(step)
+            if not slid:
                 logger.warning('T13: unconfirmed push, abandoning plan')
                 return FAILED
             moved = min(range(len(self.tablets)), key=lambda j: math.dist(self.tablets[j][:2], step['box_pos'][:2]))

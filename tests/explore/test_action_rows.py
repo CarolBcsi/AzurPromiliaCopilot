@@ -1,5 +1,6 @@
 """The solvers know the CN words of the interact column alone, a JP row reaches them as one of these."""
 import math
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -115,6 +116,13 @@ def test_the_outline_of_the_object_of_the_first_row(scene):
     assert monument.outlined_object(_drawn(scene=scene)) is None
 
 
+def test_the_outline_of_a_tablet_that_is_half_covered():
+    # 10215 JP 12-31 21:30: only its bottom and the right side above two rows were left, and it was told as a pillar
+    image = _drawn([(689, 217), (792, 217), (823, 252), (820, 440), (784, 458), (674, 456)])
+    image[200:480, 440:680] = 70
+    assert monument.outlined_object(image, 2) == T
+
+
 def test_a_white_wall_is_no_outline():
     image = _drawn()
     image[150:500, 300:420] = 255
@@ -158,3 +166,21 @@ def test_the_slash_of_a_goal_is_read_as_a_letter():
     for text in ('0ノ1', '071', '0/1'):
         assert altar.COUNTER.fullmatch(text).groups() == ('0', '1')
     assert altar.COUNTER.search('修復01') is None
+
+
+@pytest.mark.parametrize('lang, others, back', [('jp', (), True), ('jp', ((3., 0., 0.),), False), ('cn', (), False)])
+def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others, back):
+    pillar = 0., 3., 0.
+    toggled = []
+    board = SimpleNamespace(
+        ui=SimpleNamespace(minimap=SimpleNamespace(position=(0., 0.)), is_in_main=lambda: True), _active=lambda: True,
+        spec=SimpleNamespace(id=10215), pillars=(pillar, *others), raised={pillar},
+        _toggle=lambda point: toggled.append((point, point in board.raised)) or True)
+    before = game_lang()
+    set_game_lang(lang)
+    try:
+        assert monument.MonumentSquare._other_row(board, {}) is back
+    finally:
+        set_game_lang(before)
+    # It is down now, and is raised again from there
+    assert toggled == ([(pillar, False)] if back else [])
