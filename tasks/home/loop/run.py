@@ -4,7 +4,7 @@ same lists, cards and drags as the other modes, nothing here reads a picture of 
 
 The production buildings (HomeProduce), the kitchen (HomeCook), the mill (HomeMill) and the sale (Home) go by it, and no
 order is left out as too much work. Farming stays with the mode the player has on; so does feeding, but the table is
-kept fuller: see feed_target(). With HomeLoop.Foods auto the plan picks the food, its cards are opened for the
+kept fuller: see feed_need(). With HomeLoop.Foods auto the plan picks the food, its cards are opened for the
 ingredients nobody read, and the farm sows what it takes beside the crops of the guide. With HomeLoop.Ranch exchange the
 kibo APC put on the ranch make way for idle ones the plan has more use for.
 """
@@ -605,8 +605,8 @@ class HomeLoopRun(HomeLoopNotes):
             today = server_day()
             self.loop_state.seedless = {today: sorted({*self.loop_state.seedless.get(today, ()), *crops})}
 
-    def feed_target(self):
-        target = super().feed_target()
+    def feed_need(self):
+        target = super().feed_need()
         if not self.loop_leads():
             return target
         target = max(target, int(self.loop_state.table_max * TABLE_PART))

@@ -27,8 +27,11 @@ class Kitchen(HomeCook):
         self.opened = []
         self.batches = []
 
-    def feed_target(self):
+    def feed_need(self):
         return 3672
+
+    def feed_percent(self):
+        return 0
 
     def cook_is_absent(self, building_id):
         return building_id == POT and not self.pot

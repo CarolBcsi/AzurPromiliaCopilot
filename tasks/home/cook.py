@@ -67,24 +67,26 @@ def cook_batch_limit(recipe, quality=1):
     return product.limit if product is not None and product.limit > 0 else COOK_BATCH_MAX
 
 
-def guide_biscuit_target(feed_target, satiety, capacity, stock_floor):
+def guide_biscuit_target(feed_need, satiety, capacity, stock_floor, percent=0):
     """
     Biscuits to have in the bag and in the pot: two feeds, less what lies on the table. With only what the table missed
     at the moment the bag was empty at the next feed (live 12-23: 6 cooked at 04:00, none at 04:47, the table at 0 from
     09:35 to 13:52).
 
     Args:
-        feed_target (int): See HomeFeed.feed_target()
+        feed_need (int): See HomeFeed.feed_need()
         satiety (int): On the table
         capacity (int): Of the table, 0 if not read
         stock_floor (int): HomeCook.TargetStock
+        percent (int): HomeFeed.feed_percent(), filled up once, not at every feed
 
     Returns:
         int: 0 if the table alone holds two feeds
     """
     if capacity <= 0:
         return 0
-    missing = 2 * min(feed_target, capacity) - satiety
+    need = min(feed_need, capacity)
+    missing = need + max(need, percent) - satiety
     if missing <= 0:
         return 0
     per_biscuit = HomeFood.find(GUIDE_BISCUIT_ITEM).pet_satiety
@@ -288,7 +290,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
 
     def cook_target(self, recipe):
         """
-        Food to keep: two runs of feeding (see feed_target) of the plain quality of the recipe, at least
+        Food to keep: two runs of feeding (see feed_stock) of the plain quality of the recipe, at least
         HomeCook.TargetStock.
 
         Returns:
@@ -298,7 +300,7 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
         if food is None or not food.pet_satiety:
             return conf.TargetStock
-        return max(conf.TargetStock, math.ceil(2 * self.feed_target() / food.pet_satiety))
+        return max(conf.TargetStock, math.ceil(self.feed_stock() / food.pet_satiety))
 
     def cook_guide_batch(self, recipe, target=None):
         """
@@ -456,7 +458,8 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
         started = 0
         pot_finish, kitchen_finish = [], []
         current, capacity = self.hub_satiety
-        target = guide_biscuit_target(self.feed_target(), current, capacity, self.config.HomeCook.TargetStock)
+        target = guide_biscuit_target(self.feed_need(), current, capacity, self.config.HomeCook.TargetStock,
+                                      percent=self.feed_percent())
         feed = home_arg(self.config, 'HomeFeed', 'Enable', True) and target > 0
         gold = known_player_level(self.config, default=0) >= GUIDE_GOLD_LEVEL
         missing = target if feed else 0

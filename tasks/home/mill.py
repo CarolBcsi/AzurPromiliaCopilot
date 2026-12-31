@@ -16,7 +16,7 @@ What to grind, row by row:
 2. HomeMill.Filler: whatever crops are left over, the flour that gains the most coin first.
 A crop is ground only above what is kept of it: HomeMill.CropReserve, what the dish of HomeCook needs, and every crop
 something is short of (the needs file, read by the farm) is not ground at all. The satiety the rows burn stays above
-what the kibo eat until the next feed (HomeFeed.feed_target without its production buffer).
+what the kibo eat until the next feed (HomeFeed.feed_need without its production buffer).
 
 The rows go one after the other: the task is back when the last one is done, or at the pace of Home when nothing is
 left to grind (the farm brings the next crops, Home calls the mill after a harvest).
@@ -330,7 +330,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         target = self.config.cross_get('HomeCook', 'HomeCook', 'TargetStock', default=20)
         food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
         if food is not None and food.pet_satiety:
-            target = max(target, math.ceil(2 * self.feed_target() / food.pet_satiety))
+            target = max(target, math.ceil(self.feed_stock() / food.pet_satiety))
         return {m.items[0]: m.amount * target for m in recipe.materials}
 
     def mill_open(self):
@@ -513,9 +513,9 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             current = int(self.config.cross_get('Dashboard', 'HomeSatiety', 'Value', default=0) or 0)
             total = int(self.config.cross_get('Dashboard', 'HomeSatiety', 'Total', default=0) or 0)
         # the table keeps what the kibo eat until the next feed; the production buffer of the feed target is for
-        # the buildings, the mill among them
+        # the buildings, the mill among them. Not HomeFeed.TargetPercent: without flour there is no food to reach it
         buffer = 0 if guide else PRODUCTION_SATIETY_BUFFER
-        satiety = max(current - max(self.feed_target() - buffer, 0), 0) if total else None
+        satiety = max(current - max(self.feed_need() - buffer, 0), 0) if total else None
         if guide and satiety is None:
             satiety = 0
         logger.attr('MillSatiety', satiety)

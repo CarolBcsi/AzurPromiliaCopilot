@@ -1,3 +1,4 @@
+import math
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -315,6 +316,138 @@ class TestSatietyRate:
         assert main.feed_table(25876, [biscuit, yam]) == 2
         assert seen == [(biscuit, 3000), (yam, 4156), [biscuit, yam]]
         assert main.hub_satiety == (8156, 30700)
+
+
+class TestTablePercent:
+    """HomeFeed.TargetPercent (#103): the table is filled up to a part of its capacity"""
+
+    @pytest.fixture
+    def main(self):
+        from module.config.config import Config
+        from tasks.home.home import Home
+        main = Home(Config('template', task='Home'), device=SimpleNamespace(image=None))
+        main.config.Home.RunInterval = 4
+        main.config.HomeLevel.Value = 75
+        main.hub_satiety = (2000, 32700)
+        main.feed_workers = lambda: 0
+        main.satiety_rate = lambda: 500.
+        return main
+
+    def test_target(self, main):
+        # what the kibo eat in 4 h and a margin
+        assert main.feed_target() == main.feed_need() == 3000 and main.feed_stock() == 6000
+        main.config.HomeFeed.TargetPercent = 50
+        assert main.feed_target() == 16350 and main.feed_need() == 3000 and main.table_low()
+        # the hub is not read: the last capacity on record, none before there was one
+        main.hub_satiety = (0, 0)
+        assert main.feed_target() == 3000
+        main.config.HomeSatiety.set(1000, 30700)
+        assert main.feed_target() == 15350
+        # more eaten than that
+        main.satiety_rate = lambda: 5000.
+        assert main.feed_target() == 30000
+
+    def test_the_half_table_is_cooked_once(self, main):
+        from tasks.home.cook import guide_biscuit_target
+        main.config.HomeFeed.TargetPercent = 50
+        stock = {}
+        for satiety in (0, 2000, 13350, 16350):
+            main.hub_satiety = (satiety, 32700)
+            stock[satiety] = main.feed_stock()
+            # the guide counts what lies on the table from both feeds
+            percent = main.feed_percent()
+            assert guide_biscuit_target(3000, satiety, 32700, 0, percent) == math.ceil((19350 - satiety) / 50)
+        assert stock == {0: 19350, 2000: 17350, 13350: 6000, 16350: 6000}
+
+    def table(self, main, monkeypatch, reads):
+        """The page with these reads of the counter, the last one stays, half a second each"""
+        from itertools import count
+        from tasks.home import feed
+        now = SimpleNamespace(time=0.)
+
+        class FakeTimer:
+            def __init__(self, limit, count=0):
+                self.limit, self.began = limit, 0.
+
+            def reset(self):
+                self.began = now.time
+
+            def reached(self):
+                return now.time - self.began > self.limit
+
+        def loop(skip_first):
+            for _ in count():
+                now.time += .5
+                assert now.time < 60, 'GameStuckError'
+                yield
+
+        reads = list(reads)
+        monkeypatch.setattr(feed, 'Timer', FakeTimer)
+        monkeypatch.setattr(feed, 'OCR_FOOD_SATIETY', SimpleNamespace(
+            ocr_single_line=lambda _: reads.pop(0) if len(reads) > 1 else reads[0]))
+        main.loop, main.on_page, main.find_food, main.strip_lost = loop, lambda page: True, lambda foods: None, False
+        assert main.feed_table(main.feed_target(), ['food'], capacity=main.hub_satiety[1]) == 0
+        return now.time
+
+    def test_lost_digit(self, main, monkeypatch):
+        # live 12-30: 32700 was read as 3270 and 327
+        assert self.table(main, monkeypatch, [(2000, 0, 327), (2000, 0, 3270), (2000, 0, 32700)]) < 3
+        assert main.hub_satiety == (2000, 32700) and not main.level_wrong
+        # for good: the visit goes on without the table
+        main.hub_satiety = (0, 0)
+        assert self.table(main, monkeypatch, [(2000, 0, 3270)]) < 15
+        assert main.hub_satiety == (0, 0)
+
+    def test_table_of_a_lower_home_level(self, main, monkeypatch):
+        # the level on record is 75, of another account or a wrong read
+        main.config.HomeFeed.TargetPercent = 50
+        main.hub_satiety = (0, 0)
+        assert self.table(main, monkeypatch, [(500, 0, 12100)]) < 10
+        assert main.hub_satiety == (500, 12100) and main.feed_target() == 6050
+
+    def test_capacity_of_the_page(self, main, monkeypatch):
+        # the hub was not read, the page is the first to tell the capacity
+        main.config.HomeFeed.TargetPercent = 50
+        main.hub_satiety, targets = (0, 0), []
+        main.food_out = lambda foods: targets.append(main.feed_target())
+        self.table(main, monkeypatch, [(5000, 0, 32700)])
+        assert targets == [16350]
+
+
+class TestMillCallsTheCook:
+    def run(self, monkeypatch, satiety=(500, 30700), leads=False, foods=('food',), due=3, finish=(), more=False):
+        from datetime import timedelta
+        from alasio.base.timer import getnow
+        from tasks.home import home
+        monkeypatch.setattr(home, 'home_arg', lambda config, group, arg, default: True)
+        monkeypatch.setattr(home, 'home_hours', lambda config: 4)
+        done = []
+        main = home.HomeMillTask.__new__(home.HomeMillTask)
+        main.config = SimpleNamespace(
+            cross_get=lambda *keys: getnow() + timedelta(hours=due),
+            task_call=lambda name, force_call: done.append((name, force_call)) or True,
+            task_delay=lambda target, server_update: done.append(round((target - getnow()).total_seconds() / 3600, 1)))
+        main.loop_begin = main.home_state = lambda: None
+        main.ui_ensure = main.loop_end = lambda _: None
+        main.loop_batches = lambda task: None
+        main.loop_leads = lambda: leads
+        main.mill = lambda: list(finish)
+        main.mill_started, main.mill_more = 0, more
+        main.hub_satiety = satiety
+        main.feed_need, main.feed_percent = lambda: 3000, lambda: 0
+        main.feed_allowed_foods = lambda: list(foods)
+        home.HomeMillTask.run(main)
+        return done
+
+    def test_called(self, monkeypatch):
+        # once, and the mill rests as long as before: the cook does not call it back
+        assert self.run(monkeypatch) == [('HomeCook', False), 4.]
+
+    @pytest.mark.parametrize('case', [
+        dict(satiety=(3000, 30700)), dict(satiety=(0, 0)), dict(leads=True), dict(foods=()), dict(due=0),
+        dict(finish=(7200,), more=True)])
+    def test_not_called(self, monkeypatch, case):
+        assert [step for step in self.run(monkeypatch, **case) if isinstance(step, tuple)] == []
 
 
 class Food(NamedTuple):

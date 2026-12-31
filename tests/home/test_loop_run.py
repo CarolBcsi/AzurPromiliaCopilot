@@ -997,7 +997,7 @@ class Table(Stove):
     def feed_allowed_foods(self):
         return [self.BISCUIT]
 
-    def feed_target(self):
+    def feed_need(self):
         return 6640
 
     def table_hours(self):
@@ -1019,10 +1019,10 @@ class TestTable:
     def test_fuller_than_the_others(self, make):
         main = make(hands=Table)
         main.loop_state.table_max = 30700
-        assert main.feed_target() == 23025
+        assert main.feed_need() == 23025
         main.loop_state.table_max = 8000
-        assert main.feed_target() == 6640
-        assert make('dry_run', hands=Table).feed_target() == 6640
+        assert main.feed_need() == 6640
+        assert make('dry_run', hands=Table).feed_need() == 6640
 
     def test_food_on_the_table_is_out_of_the_bag(self, make):
         main = make(hands=Table)

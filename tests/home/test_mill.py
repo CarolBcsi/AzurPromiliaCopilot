@@ -207,7 +207,7 @@ class GuideMill:
         monkeypatch.setattr(mill, 'other_needs', lambda config: set(needs))
         for name, value in {
             'mill_open': lambda: True, 'panel_finish_times': lambda: [], 'panel_idle_rows': lambda: 4,
-            'feed_target': lambda: 0, 'mill_card': self.card, 'panel_quantity_min': lambda: True,
+            'feed_need': lambda: 0, 'mill_card': self.card, 'panel_quantity_min': lambda: True,
             'panel_set_quantity': self.quantity, 'panel_start': self.start}.items():
             monkeypatch.setattr(main, name, value)
 
@@ -301,7 +301,7 @@ class TestGuideStars:
         sim = GuideMill(monkeypatch, {WHEAT: {1: 900}}, plain=True)
         monkeypatch.setattr(sim.main.config, 'cross_get', lambda task, group, arg, default=None: {
             'MaterialReserve': pot, 'TargetStock': 20}.get(arg, default))
-        monkeypatch.setattr(sim.main, 'feed_target', lambda: 2750)
+        monkeypatch.setattr(sim.main, 'feed_need', lambda: 2750)
         food = HomeFood.find(HomeCooking.find(GUIDE_BISCUIT).variants[0][2]).pet_satiety
         biscuits = max(20, math.ceil(2 * 2750 / food))
         sim.main.mill()
