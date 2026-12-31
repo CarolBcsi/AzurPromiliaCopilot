@@ -612,6 +612,8 @@ class Scheduler(TaskEntryGenerated):
         """
         try:
             row = self.history.task_done(task, success, error, seconds)
+            from tasks.kibo.shiny import shiny_new_day
+            shiny_new_day(self.config)
             self._kibo_box_full(task, row['level'].get('box'))
             from tasks.kibo.lost_cards import LostCards
             lost = LostCards.for_config(self.config)

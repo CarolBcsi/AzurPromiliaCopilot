@@ -37,7 +37,7 @@ from tasks.kibo.mimic import MIMIC_OVER, mimic_stand, mimic_sweep, mimics_at, pa
 from tasks.kibo.plate_view import (
     OPEN_X, PLATE_SHOWN, is_plate_covered, is_plate_kept_up, plate_after, plate_size_after, plate_turn)
 from tasks.kibo.plate_ages import PlateAges
-from tasks.kibo.shiny import WORD_SECONDS
+from tasks.kibo.shiny import WORD_SECONDS, count_shiny
 from tasks.kibo.shut import RIDING, UNSEEN
 from tasks.kibo.special import (
     CLEAR_METRES, LEFT_METRES, LEFT_SECONDS, ONCE_SECONDS, SCAN_CLIENTS, is_special_left)
@@ -1799,10 +1799,9 @@ class KiboFarmMixin(WalkLimitMixin):
             screenshot=screenshot,
         )
         if status == 'caught':
-            with self.config.batch_set():
-                self.config.KiboShinyCaught.add()
+            count_shiny(self.config, caught=True)
         elif status in ('seen', 'left'):
-            self.config.KiboShinySeen.add()
+            count_shiny(self.config)
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5, goal=None, pack=False):
         """

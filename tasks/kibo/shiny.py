@@ -639,6 +639,28 @@ def catch_plates(image, area=PLATE_AREA, unread=None):
     return plates
 
 
+def count_shiny(config, caught=False):
+    """
+    One more special kibo on the dashboard, met or caught: the count of the day and the one of all time.
+    """
+    today, total = ((config.KiboShinyCaughtToday, config.KiboShinyCaught) if caught
+                    else (config.KiboShinySeenToday, config.KiboShinySeen))
+    with config.batch_set():
+        if today.Value:
+            today.update()
+        today.add()
+        total.add()
+
+
+def shiny_new_day(config):
+    """
+    The counts of the day start again at 04:00 on a day without a special kibo too, called after every task.
+    """
+    for today in (config.KiboShinySeenToday, config.KiboShinyCaughtToday):
+        if today.Value:
+            today.update()
+
+
 class ShinyRecord:
     """
     config/<config>.kibo_shiny.json: every special kibo the farm met or an egg held, newest last.

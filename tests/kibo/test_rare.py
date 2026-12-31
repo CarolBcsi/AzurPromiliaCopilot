@@ -1307,6 +1307,8 @@ class TestWeek:
     @pytest.mark.parametrize('here', [None, VALLEY, CITY])
     def test_from_any_map(self, monkeypatch, here):
         """Both 星云伊欧 of the week are caught: 绒心布里尼 is looked for, wherever the character stands"""
+        # The expiry check of a record needs the server time of a real config
+        monkeypatch.setattr('alasio.config.alasio.store_model.DashboardBase.is_expired', lambda self: False)
         record = shiny.ShinyRecord(None, readonly=True)
         monkeypatch.setattr(shiny.ShinyRecord, 'for_config', classmethod(lambda cls, config: record))
         sent = []

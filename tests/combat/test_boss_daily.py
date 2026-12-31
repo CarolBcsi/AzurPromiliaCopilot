@@ -46,6 +46,8 @@ class _DummyConfig:
         self.KiboCaughtWeek = _DummyCounter()
         self.KiboShinySeen = _DummyCounter()
         self.KiboShinyCaught = _DummyCounter()
+        self.KiboShinySeenToday = _DummyCounter()
+        self.KiboShinyCaughtToday = _DummyCounter()
         self.SpecialKibo = SimpleNamespace(Unproven='strict' if strict else 'usual')
         self.delays = []
         self.calls = []

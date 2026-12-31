@@ -325,15 +325,15 @@
   "KiboShinySeen": {
     "_info": {
       "zh-CN": {
-        "name": "遇到异色奇波",
-        "help": "刷奇波遇到的异色 / 闪光 / 星彩奇波总数"
+        "name": "累计遇到特殊奇波",
+        "help": "一共遇到过的异色 / 闪光 / 星彩 / 珍迹奇波数量，不重置"
       },
       "en-US": {
-        "name": "Special Kibo Met",
+        "name": "Special Kibo Met (All Time)",
         "help": "Special (shiny / starcolor) kibo the farm met, all time"
       },
       "ja-JP": {
-        "name": "出会った異彩のキボ",
+        "name": "出会った特別なキボ（累計）",
         "help": "キボ周回で出会った異彩・輝く個体・星彩のキボの合計。"
       }
     }
@@ -341,16 +341,48 @@
   "KiboShinyCaught": {
     "_info": {
       "zh-CN": {
-        "name": "收服异色奇波",
-        "help": "刷奇波用星结卡收服和孵化得到的异色 / 闪光 / 星彩奇波总数"
+        "name": "累计收服特殊奇波",
+        "help": "一共用星结卡收服和孵化得到的异色 / 闪光 / 星彩 / 珍迹奇波数量，不重置"
       },
       "en-US": {
-        "name": "Special Kibo Caught",
+        "name": "Special Kibo Caught (All Time)",
         "help": "Special (shiny / starcolor) kibo caught by the farm or hatched, all time"
       },
       "ja-JP": {
-        "name": "手に入れた異彩のキボ",
+        "name": "手に入れた特別なキボ（累計）",
         "help": "キボ周回でステラカードで捕獲したものと、孵化で生まれたものを合わせた、異彩・輝く個体・星彩のキボの合計。"
+      }
+    }
+  },
+  "KiboShinySeenToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日遇到特殊奇波",
+        "help": "今天遇到的异色 / 闪光 / 星彩 / 珍迹奇波数量，04:00 重置"
+      },
+      "en-US": {
+        "name": "Special Kibo Met Today",
+        "help": "Special (shiny / starcolor / rare) kibo met today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日出会った特別なキボ",
+        "help": "本日出会った異彩・輝く個体・星彩・珍しいキボの数（05:00 リセット）。"
+      }
+    }
+  },
+  "KiboShinyCaughtToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日收服特殊奇波",
+        "help": "今天用星结卡收服和孵化得到的异色 / 闪光 / 星彩 / 珍迹奇波数量，04:00 重置"
+      },
+      "en-US": {
+        "name": "Special Kibo Caught Today",
+        "help": "Special (shiny / starcolor / rare) kibo caught or hatched today, resets at 04:00"
+      },
+      "ja-JP": {
+        "name": "本日手に入れた特別なキボ",
+        "help": "本日ステラカードで捕獲したものと孵化で生まれたものを合わせた、特別なキボの数（05:00 リセット）。"
       }
     }
   },

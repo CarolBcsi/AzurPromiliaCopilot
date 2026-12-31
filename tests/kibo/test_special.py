@@ -5,7 +5,7 @@ choice per kind, and that nothing but a plain 珍迹 kibo is ever hit.
 import threading
 import time
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import cv2
@@ -1146,6 +1146,31 @@ class Catcher(SpecialKiboCatch):
             self.marker = None
             self.caught_name = self.showcase
         return result
+
+
+class TestShinyCount:
+    def test_day_and_total(self, monkeypatch, config):
+        """The count of the day starts again at the reset, the one of all time never"""
+        from alasio.config.alasio.store_model import DashboardBase
+        from tasks.kibo.shiny import count_shiny, shiny_new_day
+        seen, caught = config.KiboShinySeen.Value, config.KiboShinyCaught.Value
+        config.KiboShinySeenToday.set(0)
+        config.KiboShinyCaughtToday.set(0)
+        # The expiry check of a record needs the server time of a real config
+        reset = config.KiboShinySeenToday.Time - timedelta(hours=1)
+        monkeypatch.setattr(DashboardBase, 'is_expired', lambda self: self.Time < reset)
+        count_shiny(config)
+        count_shiny(config, caught=True)
+        shiny_new_day(config)
+        assert (config.KiboShinySeenToday.Value, config.KiboShinyCaughtToday.Value) == (1, 1)
+        assert (config.KiboShinySeen.Value, config.KiboShinyCaught.Value) == (seen + 1, caught + 1)
+        yesterday = config.KiboShinySeenToday.Time - timedelta(days=1)
+        config.KiboShinySeenToday.Time = config.KiboShinyCaughtToday.Time = yesterday
+        count_shiny(config)
+        assert config.KiboShinySeenToday.Value == 1 and config.KiboShinySeen.Value == seen + 2
+        shiny_new_day(config)
+        assert (config.KiboShinySeenToday.Value, config.KiboShinyCaughtToday.Value) == (1, 0)
+        assert config.KiboShinyCaught.Value == caught + 1
 
 
 class TestReaction:

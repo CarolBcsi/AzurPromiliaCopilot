@@ -54,7 +54,7 @@ from tasks.kibo.marker import (
 from tasks.kibo.name_votes import ASIDE, NameVotes
 from tasks.kibo.plate import PLATE_BODY, guard_plates, has_label, plate_over, plate_scale, starlink_plates
 from tasks.kibo.rare_record import EMPTY_TRIES, RARE_WEEK, RareRecord, rare_week_caught
-from tasks.kibo.shiny import WORD_SECONDS, is_shiny_name, plate_kibo, plate_name, plate_rare
+from tasks.kibo.shiny import WORD_SECONDS, count_shiny, is_shiny_name, plate_kibo, plate_name, plate_rare
 from tasks.kibo.special import (
     ENDS_ALL, FIGHT_HIDES, KIND_CN, RARE, RARE_SPECIES, SpecialSight, is_rare_name, is_special_left, special_kind,
     special_left_add, special_left_forget, special_reaction, special_where, species_cut)
@@ -957,12 +957,11 @@ class SpecialKiboCatch(EliteWeaken):
         if status == 'caught' and name:
             record.name_seen(label, since=self._special_since, species=species)
         record.save()
-        with self.config.batch_set():
-            if status == 'caught':
-                self.config.KiboShinyCaught.add()
-            elif not self._special_seen_saved:
-                self.config.KiboShinySeen.add()
-                self._special_seen_saved = True
+        if status == 'caught':
+            count_shiny(self.config, caught=True)
+        elif not self._special_seen_saved:
+            count_shiny(self.config)
+            self._special_seen_saved = True
         plane_obj = MapPlane.find(plane) if plane else None
         # The label carries the status: the message of the catch is not a repeat of the one of the sighting
         notify_shiny(self.config, label=label + ('（已抓到）' if status == 'caught' else ''),

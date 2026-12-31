@@ -27,7 +27,7 @@ from tasks.kibo.card import CARDS
 from tasks.kibo.catch_record import KiboCatchRecord, first_catches
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 from tasks.kibo.name_votes import read_name
-from tasks.kibo.shiny import ShinyRecord, is_rare_name, is_shiny_name
+from tasks.kibo.shiny import ShinyRecord, count_shiny, is_rare_name, is_shiny_name
 from tasks.kibo.stock import CardStockRecord
 
 # 孵化桩. A 高级孵化桩 has a name that ends the same
@@ -285,7 +285,7 @@ class HomeHatch(HomeBuildingList):
         record = ShinyRecord.for_config(self.config)
         record.add('hatched', name, screenshot=screenshot)
         record.save()
-        self.config.KiboShinyCaught.add()
+        count_shiny(self.config, caught=True)
         notify_shiny(
             self.config, label=name, plane='孵化桩', screenshot=screenshot,
             action=('已孵出并放入奇波小屋', 'hatched, it is in the kibo house', '孵化し、キボ小屋に入りました'))

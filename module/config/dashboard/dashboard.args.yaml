@@ -222,6 +222,23 @@ KiboShinyCaught:
   parent: DashboardAmount
   dashboard_color: "#f2c14e"
 
+# The same two of the day, count_shiny() in tasks/kibo/shiny.py adds to both
+KiboShinySeenToday:
+  parent: DashboardAmount
+  dashboard_color: "#e86fb0"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+KiboShinyCaughtToday:
+  parent: DashboardAmount
+  dashboard_color: "#f2c14e"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
 # Species star-linked at least once, of those KiboCollect goes for
 KiboCollected:
   parent: DashboardDynamicTotal
