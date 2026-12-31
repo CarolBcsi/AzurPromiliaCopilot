@@ -128,6 +128,21 @@ def test_the_outline_of_a_tablet_that_is_half_covered():
     assert monument.outlined_object(image, 2) == T
 
 
+def test_the_outline_behind_the_dots_of_her_kibo():
+    # 10215 JP 12-31 23:06:46: the tablet was told as a pillar, and the pillar was pressed
+    def dotted(image):
+        image = image.copy()
+        image[np.indices(image.shape[:2]).sum(axis=0) % 2 == 0] = 160
+        return image
+
+    assert monument.outlined_object(dotted(_drawn(*TABLET))) == T
+    # Nothing but the sides of a tablet is sure then
+    assert monument.outlined_object(dotted(_drawn(*PILLAR))) is None
+    assert monument.outlined_object(dotted(_drawn())) is None
+    # A line that ends at the edge of the area is not longer for that
+    assert monument.outlined_object(dotted(_drawn([(600, monument.OUTLINE_SIDE_Y + 13), (600, 560)]))) is None
+
+
 def test_a_white_wall_is_no_outline():
     image = _drawn()
     image[150:500, 300:420] = 255

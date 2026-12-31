@@ -46,6 +46,19 @@ OUTLINE_LEAST, OUTLINE_PIECE = 100, 25
 # Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
 # what else is white in a scene mostly have more
 OUTLINE_THIN = 6
+# Her kibo right before the camera is drawn as a grid of dots, and the outline behind it breaks up: 10215 JP 12-31
+# 23:06:46 the pillar was pressed for the tablet. Share of the pixels that differ from both neighbours by so much: .10
+# to .13 on that film, at most .07 on 250 other pictures with a row. There the side of a tablet may have gaps, and is
+# all that tells
+DOTS_AREA, DOTS_STEP, DOTS_LEAST = (200, 120, 900, 560), 8, .08
+DOTS_GAP = 5
+
+
+def _behind_dots(image):
+    x1, y1, x2, y2 = DOTS_AREA
+    step = np.diff(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY).astype(np.int16), axis=1)
+    before, after = step[:, :-1], step[:, 1:]
+    return bool(((before * after < 0) & (np.minimum(abs(before), abs(after)) > DOTS_STEP)).mean() >= DOTS_LEAST)
 
 
 def which_actions(here, tablets, pillars, count, outlined=None):
@@ -101,9 +114,16 @@ def outlined_object(image, count=1):
     for left, top, right, bottom in (*OUTLINE_HUD, rows):
         white[max(top - y1, 0):max(bottom - y1, 0), max(left - x1, 0):right - x1] = 0
     # 10215 JP 12-31 21:30: her kibo stood before the one side and the rows before the other, 65 px of it were left
-    if cv2.morphologyEx(cv2.dilate(white[:OUTLINE_SIDE_Y - y1 + OUTLINE_SIDE], np.ones((1, 3), np.uint8)),
-                        cv2.MORPH_OPEN, np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
+    sides = cv2.dilate(white[:OUTLINE_SIDE_Y - y1 + OUTLINE_SIDE], np.ones((1, 3), np.uint8))
+    dots = _behind_dots(image)
+    if dots:
+        # No gap to close at the edge of the area
+        sides = cv2.copyMakeBorder(sides, DOTS_GAP, DOTS_GAP, 0, 0, cv2.BORDER_CONSTANT)
+        sides = cv2.morphologyEx(sides, cv2.MORPH_CLOSE, np.ones((DOTS_GAP, 1), np.uint8))
+    if cv2.morphologyEx(sides, cv2.MORPH_OPEN, np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
         return PUSH[0]
+    if dots:
+        return None
     parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
     # The buttons cut it to pieces
     length = sum(max(wide, high) for _, _, wide, high, area in parts.tolist()
