@@ -611,7 +611,6 @@ class KiboDuelUI(WorldInteract):
             # A raised one is no partner of 潜能训练 anyway, and the deck gets such ones every other day
             if level < RAISED_LEVEL:
                 marks_drop(self.config)
-            DuelDeck.for_config(self.config).changed()
             self.duel_drag(card, slots[0])
             # The card settles into the slot: one empty slot less
             for _ in self.loop(timeout=3):
@@ -668,10 +667,13 @@ class KiboDuelUI(WorldInteract):
         logger.warning('The deck editor was not left')
         return False
 
-    def duel_start(self):
+    def duel_start(self, lesson=False):
         """
         The deck editor is only used, and saved, if it was opened here for a deck that is short of kibo, and once: a
         deck that is short after that too is no duel.
+
+        Args:
+            lesson (bool): A duel lesson brings a deck of its own, it tells nothing of the player's
 
         Returns:
             bool: If the duel started
@@ -682,8 +684,8 @@ class KiboDuelUI(WorldInteract):
         """
         logger.hr('Duel start', level=2)
         self.duel_prep = []
-        opened = filled = False
-        looks = DECK_LOOKS
+        opened = filled = trial = False
+        looks = 0 if lesson else DECK_LOOKS
         short = Timer(DECK_STILL_SHORT, count=6)
         for _ in self.loop(timeout=60):
             if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
@@ -695,6 +697,8 @@ class KiboDuelUI(WorldInteract):
                     if not self.duel_editor_leave():
                         return False
                     continue
+                if not trial:
+                    DuelDeck.for_config(self.config).changed()
                 if not self.duel_team_fill():
                     self.duel_editor_leave()
                     return False
@@ -717,6 +721,9 @@ class KiboDuelUI(WorldInteract):
                         logger.warning('The deck is still short of kibo after it was saved')
                         return False
                     continue
+                if not opened:
+                    # The empty slots of a trial deck take kibo for this duel, the player's own deck stays as it is
+                    trial = any(self.duel_prep_trial())
                 if self.appear_then_click(DUEL_EDIT, interval=5):
                     opened = True
                     continue
@@ -777,20 +784,33 @@ class KiboDuelUI(WorldInteract):
         crops = [crop(self.device.image, prep_level_area(i), copy=False) for i in range(DECK_SIZE)]
         return [parse_level(text) for text, _ in OCR_DUEL_PREP.ocr_multi_lines(crops)]
 
+    def duel_prep_trial(self):
+        """
+        Returns:
+            list[bool]: Which of the own cards are trial kibo of the duel, with 试用 above their name
+
+        Pages:
+            in: the duel prep page
+        """
+        image = self.device.image
+        texts = OCR_PREP_TRIAL.ocr_multi_lines([crop(image, prep_trial_area(i), copy=False) for i in range(DECK_SIZE)])
+        # Of 试用 the first character is left out now and then
+        return [text.strip(' :·.-') == '用' or has_word(text, '试用') for text, _ in texts]
+
     def duel_prep_cards(self):
         """
         Returns:
-            tuple[list[tuple[int, int]], bool]: KiboSpecies id and level (0 if not read) of the own cards that are the
-                player's, and if every one of them was read. The trial kibo of a duel have 试用 above their name
+            tuple[list[tuple[int, int]], bool, bool]: KiboSpecies id and level (0 if not read) of the own cards that are
+                the player's, if every one of them was read, and if there are trial kibo: the deck is one of the duel
+                then, who stands in the player's own is not on the page
 
         Pages:
             in: the duel prep page
         """
         image, cards, whole = self.device.image, [], True
-        trial = OCR_PREP_TRIAL.ocr_multi_lines([crop(image, prep_trial_area(i), copy=False) for i in range(DECK_SIZE)])
+        trial = self.duel_prep_trial()
         for i, level in enumerate(self.duel_prep_levels()):
-            # Of 试用 the first character is left out now and then
-            if trial[i][0].strip(' :·.-') == '用' or has_word(trial[i][0], '试用'):
+            if trial[i]:
                 continue
             species, name, _ = read_name(Ocr(prep_name_area(i), name='OCR_PREP_NAME'), image)
             if species is None:
@@ -798,7 +818,7 @@ class KiboDuelUI(WorldInteract):
                 whole = False
             else:
                 cards.append((species.id, level))
-        return cards, whole
+        return cards, whole, any(trial)
 
     def duel_deck_look(self):
         """
@@ -810,9 +830,13 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: the duel prep page
         """
-        cards, whole = self.duel_prep_cards()
+        cards, whole, trial = self.duel_prep_cards()
         logger.attr('DuelDeck', [f'{KiboSpecies.instances[species].cn} Lv.{level}' for species, level in cards])
-        DuelDeck.for_config(self.config).seen(cards, whole)
+        if trial:
+            logger.info('奇波对决：这场用的是试用阵容，看不到自己的阵容里有谁')
+        elif not whole:
+            logger.info(f"奇波对决：阵容没有读全，{save_frame(self.device.image, 'duel', 'deck_unread')}")
+        DuelDeck.for_config(self.config).seen(cards, whole=whole and not trial)
         return whole
 
     def duel_first_chosen(self):

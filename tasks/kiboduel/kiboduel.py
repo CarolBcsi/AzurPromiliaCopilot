@@ -873,7 +873,7 @@ class KiboDuel(DuelMaster):
                     break
                 if self.click_interval(card, interval=3):
                     continue
-            if not self.duel_start():
+            if not self.duel_start(lesson=True):
                 break
             result = self.duel_play(timeout=LESSON_TIMEOUT, lesson=True)
             logger.attr('DuelLesson', f'{card.name}: {result}')

@@ -546,7 +546,7 @@ class KiboBox(KiboBoxInspector):
 
         if is_open and not preview and not (record.deck is not None and record.deck.is_known()):
             logger.warning('自动放生：还不知道奇波对决的阵容里有谁，这次不放生。请先运行一次「奇波对决」，'
-                           '开始对决前 APC 会看一遍阵容')
+                           '开始对决前 APC 会看一遍阵容，用试用阵容的对决不算')
             return 0
 
         families = needed_families(self.config)

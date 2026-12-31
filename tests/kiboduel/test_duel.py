@@ -160,7 +160,7 @@ class Editor(KiboDuel):
         self.device = SimpleNamespace(image=self)
         self.taps, self.saved, self.now = [], 0, 1000.
         # Looks at whose kibo are in the deck, and if every name is read
-        self.looks, self.known = 0, True
+        self.looks, self.known, self.trial, self.config = 0, True, 0, None
 
     def loop(self, timeout=None, **kwargs):
         for _ in range(40):
@@ -186,6 +186,10 @@ class Editor(KiboDuel):
 
     def duel_prep_levels(self):
         return []
+
+    def duel_prep_trial(self):
+        assert self.page == 'prep' and self.short
+        return [True] * self.trial + [False] * (8 - self.trial)
 
     def duel_deck_look(self):
         assert self.page == 'prep' and not self.short
@@ -293,6 +297,18 @@ class TestEditorLeft:
         main.known = known
         assert main.duel_start() and main.looks == looks and main.taps == ['DUEL_START']
 
+    def test_deck_look_lesson(self):
+        # The deck of a lesson is not the player's, nobody is looked for there
+        main = self.editor('prep')
+        assert main.duel_start(lesson=True) and not main.looks and main.taps == ['DUEL_START']
+
+    @pytest.mark.parametrize('trial, time', [(0, 0), (6, 1000)])
+    def test_deck_filled(self, trial, time):
+        # Who stands in the player's own deck is not known any more, one filled up for a trial duel is another deck
+        main = self.editor('prep', short=2)
+        main.trial = trial
+        assert main.duel_start() and main.saved == 1 and self.deck.time == time
+
     def test_shown_again(self):
         # The deck is saved: left once more, the duel goes on
         main = self.editor('prep', short=1, again=True)
@@ -319,8 +335,6 @@ class TestEditorLeft:
         self.mains.append(main)
         assert main.duel_team_fill() and main.taps == 1
         assert main.drags == 8 and main.now > 1090
-        # Who stands in the deck is not known until the next look
-        assert not self.deck.time
 
     @pytest.mark.parametrize('look', [0.3, 1., 10.])
     def test_fill_ends(self, look):

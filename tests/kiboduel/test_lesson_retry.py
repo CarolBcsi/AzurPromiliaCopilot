@@ -115,7 +115,7 @@ def test_lost_lessons_end_the_run(duel):
     duel.lesson_read = lambda: cards
     duel.lesson_claim = lambda: duel.calls.append('claim')
     duel.loop = lambda **kwargs: iter(())
-    duel.duel_start = lambda: True
+    duel.duel_start = lambda lesson=False: lesson
     duel.duel_play = lambda **kwargs: duel.calls.append('play') or 'defeat'
     duel.duel_exit = lambda: None
     duel.duel_lessons(duel.record)
@@ -142,7 +142,7 @@ def test_a_held_lesson_is_left_by_a_restart(duel, monkeypatch, result):
     duel.lesson_read = lambda: left
     duel.lesson_claim = lambda: duel.calls.append('claim')
     duel.loop = lambda **kwargs: iter(())
-    duel.duel_start = lambda: True
+    duel.duel_start = lambda lesson=False: lesson
     duel.duel_play = lambda **kwargs: duel.calls.append('play') or result
     duel.duel_exit = lambda: duel.calls.append('exit')
     duel.duel_lessons(duel.record)

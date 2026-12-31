@@ -232,6 +232,8 @@ class KiboFeed(GrowKibo, ItemTip):
         species = KiboSpecies.instances[kibo.species_id]
         need, last, exp = GrowLine.kibo().exp_to(kibo.level, 0, kibo.level + 1), None, None
         if self.kibo_house_goto(kibo.house) and self.box_select(species, kibo.score):
+            # From here to the exp the log has the readings of this page only
+            logger.info(f'奇波喂食：打开 {kibo.full_text()}')
             self.kibo_feed_open()
             for _ in self.loop(timeout=(12, 12)):
                 panel, _ = self.kibo_read()
@@ -247,7 +249,7 @@ class KiboFeed(GrowKibo, ItemTip):
                     break
                 last = now
             self.ui_ensure(page_kibo)
-        logger.info(f'奇波喂食：{kibo.text()} 经验 {exp}')
+        logger.info(f'奇波喂食：{kibo.full_text()} 经验 {exp}')
         return exp
 
     # (row, col) of the kibo box_select() went to

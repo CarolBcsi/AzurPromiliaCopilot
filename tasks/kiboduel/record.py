@@ -273,7 +273,7 @@ class DuelDeck:
         """
         Args:
             cards (list[tuple[int, int]]): Species id and level of the player's own cards, 0 for a level not read
-            whole (bool): If every card was read
+            whole (bool): If these are all of the player's own deck: every card was read, none is a trial kibo
             now (float):
         """
         now = int(time.time() if now is None else now)
@@ -286,7 +286,7 @@ class DuelDeck:
         self.save()
 
     def changed(self):
-        """A card was put into it: who stands there is not known until the next look at all of it"""
+        """A card is put into it: who stands there is not known until the next look at all of it"""
         if self.time:
             self.time = 0
             self.save()

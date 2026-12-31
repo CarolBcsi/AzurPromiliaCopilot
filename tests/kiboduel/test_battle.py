@@ -62,12 +62,17 @@ class TestDuelBattleScreens:
     @image('kiboduel/prep_ready.webp')
     def test_prep_cards(self, main: KiboDuel):
         """Six trial kibo, and the two of the player"""
-        cards, whole = main.duel_prep_cards()
-        assert [(KiboSpecies.instances[i].cn, level) for i, level in cards] == [('菜鸡', 50), ('蓬尾狐', 50)] and whole
+        cards, whole, trial = main.duel_prep_cards()
+        assert [(KiboSpecies.instances[i].cn, level) for i, level in cards] == [('菜鸡', 50), ('蓬尾狐', 50)]
+        assert whole and trial
         # A name that is not read: somebody of the deck is not known
         image = main.device.image = main.device.image.copy()
         image[560:585, 1080:1180] = 200
-        assert main.duel_prep_cards() == ([(cards[0][0], 50)], False)
+        assert main.duel_prep_cards() == ([(cards[0][0], 50)], False, True)
+
+    @image('kiboduel/prep_team_short.webp')
+    def test_prep_trial(self, main: KiboDuel):
+        assert main.duel_prep_trial() == [True] * 6 + [False] * 2
 
     @image('kiboduel/battle_hand7.webp')
     def test_reserve_start(self, main: KiboDuel):
@@ -515,6 +520,22 @@ class TestDuelistAway:
         record.power = 225
         assert blocked_duelists(self.ROWS, 3, record, now=1) == [('赫露娅', 'lost')]
         assert blocked_duelists([('金尼', True)], 3, record, now=1) == []
+
+
+def test_deck_trial(monkeypatch):
+    """With a trial kibo among them, or a card that is not read, the cards are not the player's whole deck"""
+    main, deck = KiboDuel.__new__(KiboDuel), DuelDeck(MemoryFile())
+    main.config, main.device = None, SimpleNamespace(image=None)
+    monkeypatch.setattr(DuelDeck, 'for_config', lambda config: deck)
+    monkeypatch.setattr('tasks.kiboduel.duel.save_frame', lambda *args: 'frame')
+    for cards, whole, trial, known in (([], True, True, False), ([(500051, 57)], True, True, False),
+                                       ([(500051, 57)], False, False, False), ([(500051, 57)], True, False, True)):
+        monkeypatch.setattr(main, 'duel_prep_cards', lambda: (cards, whole, trial))
+        assert main.duel_deck_look() == whole and deck.is_known() == known
+    assert deck.may_hold([500051], 57)
+    # The trial duel of the next day takes nothing back
+    monkeypatch.setattr(main, 'duel_prep_cards', lambda: ([], True, True))
+    assert main.duel_deck_look() and deck.is_known()
 
 
 def test_deck():
