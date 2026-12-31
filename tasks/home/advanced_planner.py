@@ -88,6 +88,9 @@ class TechNode:
     condition: str
     pre_types: tuple[int, ...]
     post_types: tuple[int, ...]
+    # Place in the tree: the column is player_level // 5, the row 1 (over the lines) to 5, a big one is as high as three
+    row: int
+    big: bool
     is_recommend: bool
     is_auto_unlock: bool
     new_products: tuple[int, ...]
@@ -166,6 +169,8 @@ def all_technologies() -> tuple[TechNode, ...]:
             condition=str(r['condition']),
             pre_types=tuple(int(x) for x in r['pre_types']),
             post_types=tuple(int(x) for x in r['post_types']),
+            row=int(r['row']),
+            big=bool(r['big']),
             is_recommend=bool(r['is_recommend']),
             is_auto_unlock=bool(r['is_auto_unlock']),
             new_products=tuple(int(x) for x in r['new_products']),

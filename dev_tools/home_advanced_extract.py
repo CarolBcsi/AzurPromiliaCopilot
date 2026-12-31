@@ -145,6 +145,8 @@ def extract_technologies(tables_dir: Path) -> tuple[list[dict[str, Any]], dict[s
             'condition': cond,
             'pre_types': _int_list(node.get('pretechnologyTypeId')),
             'post_types': _int_list(node.get('posttechnologyTypeId')),
+            'row': int(node.get('locationY') or 0),
+            'big': int(node.get('nodeType') or 0) == 2,
             'is_recommend': bool(node.get('isRecommend')),
             'is_auto_unlock': bool(node.get('isAutoUnlock')),
             'new_products': _int_list(row.get('newTechnologyProduct')),

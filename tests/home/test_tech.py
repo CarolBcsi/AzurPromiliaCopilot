@@ -9,7 +9,8 @@ from alasio.testing.screenshot import image
 from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.keywords import HomeTechnology
-from tasks.home.tech import TECH_AREA, TECH_DRAG, TECH_TAB_DOTS, TECH_TABS, red_dots, tech_rank
+from tasks.home.advanced_planner import all_technologies
+from tasks.home.tech import TECH_AREA, TECH_TAB_DOTS, TECH_TABS, red_dots, tech_rank
 from tests.sim import SimDevice
 
 
@@ -26,15 +27,20 @@ class TestTech:
         # the badge of 作坊丰产I; the red apple of 野果鉴别 is no badge
         assert red_dots(main.device.image, TECH_AREA) == [(1130, 312)]
         assert main.tech_tab_dot(1) and main.tech_tab_dot(2) and main.tech_tab_dot(3)
-        x1, y1, x2, y2 = main.tech_dots()[0].area
+        assert main.tech_column() == 5
+        (tech, button), = main.tech_dots(1).items()
+        assert tech.cn == '作坊丰产I'
+        x1, y1, x2, y2 = button.area
         # inside the big node
         assert 1035 < x1 < x2 < 1165 and 295 < y1 < y2 < 445
 
     @image('home/tech_tree_small.webp')
     def test_small_nodes(self, main: Home):
-        buttons = main.tech_dots()
-        assert len(buttons) == 2
-        for button, (top, bottom) in zip(sorted(buttons, key=lambda b: b.area[1]), ((222, 258), (398, 434))):
+        assert main.tech_column() == 15
+        buttons = {tech.cn: button for tech, button in main.tech_dots(1).items()}
+        assert set(buttons) == {'采矿减耗I', '手工工艺改良I'}
+        for name, (top, bottom) in {'采矿减耗I': (222, 258), '手工工艺改良I': (398, 434)}.items():
+            button = buttons[name]
             x1, y1, x2, y2 = button.area
             # inside the pills of 采矿减耗I and 手工工艺改良I
             assert 765 < x1 < x2 < 935 and top < y1 < y2 < bottom
@@ -42,7 +48,7 @@ class TestTech:
     @image('home/tech_panel.webp')
     def test_panel_right(self, main: Home):
         assert main.tech_panel_open()
-        assert main.tech_open(main.tech_dots()[0] if main.tech_dots() else None).cn == '作坊丰产I'
+        assert main.tech_open(None).cn == '作坊丰产I'
 
     @image('home/tech_panel_left.webp')
     def test_panel_left(self, main: Home):
@@ -64,36 +70,70 @@ def test_tech_landing_check_not_on_the_tree(main: Home):
     assert not main.appear(TECH_CHECK)
 
 
+# What stands behind the name of the tab that is shown, frames of JP 2026-12-31, and of the others
+STROKES = {1: (232, 196, 176), 2: (212, 222, 164), 3: (192, 217, 228)}
+PAPER = (237, 230, 221)
+
+
+@pytest.mark.parametrize('shown', [1, 2, 3])
+@image('home/tech_tree.webp')
+def test_the_tab_shown_has_its_own_colour(main: Home, shown):
+    """12-23 to 31: 冒险 is blue, the script asked for red. Its tree "did not show", 骑术训练II and 元素精通II waited"""
+    screen = main.device.image.copy()
+    for light in (1., .8):
+        for tab, button in TECH_TABS.items():
+            x1, y1, x2, y2 = button.area
+            screen[y1:y2, x1:x2] = np.multiply(STROKES[tab] if tab == shown else PAPER, light)
+        main.device.set_image(screen)
+        assert [tab for tab in TECH_TABS if main.tech_tab_selected(tab)] == [shown]
+
+
 class SimTrees(SimDevice):
     """
-    The three trees, 3000 px long, `nodes` are the learnable ones: name -> (tab, x, y) of its red dot.
+    The three trees, `nodes` are the names of the learnable ones. A tree rests on every other column only: a finger that
+    goes 620 to 650 px turns it by two columns or by four, `lost` of the drags do nothing.
     """
+    COLUMNS = [None, None, *range(5, 65, 5)]
 
-    def __init__(self, clock, nodes, points, offset=1200):
+    def __init__(self, clock, nodes, points, column=6, lost=0, turns=1):
         self.base = image_load('collection/home/tech_tree.webp')
-        self.trees = {}
-        rng = np.random.default_rng(7)
-        for tab in TECH_TABS:
-            picture = rng.integers(120, 200, size=(155, 750), dtype=np.uint8)
-            self.trees[tab] = cv2.cvtColor(np.repeat(np.repeat(picture, 4, 0), 4, 1), cv2.COLOR_GRAY2RGB)
-        self.nodes, self.points, self.offset, self.tab = dict(nodes), points, offset, 1
+        self.places = {node.name: node for node in all_technologies()}
+        self.nodes, self.points, self.column, self.tab = list(nodes), points, column, 1
+        self.lost, self.turns = lost, turns
         self.learnt = []
         super().__init__(clock)
+
+    def dots(self):
+        """Name -> centre of the red dot of the nodes of the tree that is shown"""
+        out = {}
+        for name in self.nodes:
+            node = self.places[name]
+            x = 353 + round(249.3 * (node.player_level // 5 + 1 - self.column))
+            if node.category == self.tab and 353 <= x <= 1101:
+                out[name] = (x + 29, 312) if node.big else (x + 76, {2: 226, 3: 315, 4: 403, 5: 492}[node.row])
+        return out
 
     def render(self):
         image = self.base.copy()
         x1, y1, x2, y2 = TECH_AREA
-        tree = self.trees[self.tab].copy()
-        for tab, x, y in self.nodes.values():
-            if tab == self.tab:
-                cv2.circle(tree, (x, y), 5, (217, 110, 111), -1)
-        image[y1:y2, x1:x2] = tree[:y2 - y1, self.offset:self.offset + x2 - x1]
+        image[y1:y2, x1:x2] = PAPER
+        for view, level in enumerate(self.COLUMNS[self.column:self.column + 4]):
+            x = 353 + round(249.3 * view)
+            # 2 or 4 of the lines tell that the tree moved
+            cv2.line(image, (x - 100, 150 + 10 * (level or 0)), (x + 100, 150 + 10 * (level or 0)), (120, 90, 90), 3)
+            if level:
+                cv2.putText(image, str(level), (x - 9 * len(str(level)), 101), cv2.FONT_HERSHEY_SIMPLEX, .8,
+                            (150, 100, 100), 2)
+            else:
+                # the picture at the start of the tree, with something red in it
+                cv2.circle(image, (x + 12, 367), 5, (217, 110, 111), -1)
+        for x, y in self.dots().values():
+            cv2.circle(image, (x, y), 5, (217, 110, 111), -1)
         for tab, button in TECH_TABS.items():
             bx1, by1, bx2, by2 = button.area
-            image[by1:by2, bx1:bx2] = (234, 198, 181) if tab == self.tab else (239, 232, 225)
+            image[by1:by2, bx1:bx2] = STROKES[tab] if tab == self.tab else PAPER
             dx1, dy1, dx2, dy2 = TECH_TAB_DOTS[tab]
-            image[dy1:dy2, dx1:dx2] = (239, 232, 225)
-            if any(n[0] == tab for n in self.nodes.values()):
+            if any(self.places[name].category == tab for name in self.nodes):
                 cv2.circle(image, ((dx1 + dx2) // 2, (dy1 + dy2) // 2), 5, (217, 110, 111), -1)
         return image
 
@@ -101,27 +141,32 @@ class SimTrees(SimDevice):
         for tab, other in TECH_TABS.items():
             if button == other:
                 # the tree opens where the game likes to, not at its start
-                self.tab, self.offset = tab, 1500
+                self.tab, self.column = tab, 10
 
     def on_drag(self, p1, p2):
-        self.offset = int(np.clip(self.offset + p1[0] - p2[0], 0, 3000 - (TECH_AREA[2] - TECH_AREA[0])))
+        if self.lost and len(self.drags) % self.lost == 0:
+            return
+        way = p1[0] - p2[0]
+        pages = 0 if abs(way) < 220 else 1 if abs(way) < 620 else 2
+        if 620 <= abs(way) <= 650:
+            pages = self.turns
+        self.column = int(np.clip(self.column + 2 * pages * np.sign(way), 0, 10))
 
     def node_at(self, button):
-        x = (button.area[0] + button.area[2]) / 2 + 60 - TECH_AREA[0] + self.offset
-        y = (button.area[1] + button.area[3]) / 2 - 14 - TECH_AREA[1]
-        for name, (tab, nx, ny) in self.nodes.items():
-            if tab == self.tab and abs(nx - x) < 8 and abs(ny - y) < 8:
-                return HomeTechnology.find(name)
-        return None
+        x, y = button.area[0] + 65, button.area[1] - 9
+        return next((HomeTechnology.find(name) for name, (nx, ny) in self.dots().items()
+                     if abs(nx - x) < 8 and abs(ny - y) < 8), None)
 
 
 class TestWalk:
-    NODES = {'矿渣回收II': (3, 700, 300), '卡片回收II': (3, 2700, 200), '星辉凝聚增效II': (1, 1700, 300)}
+    # the six of 星识等级 60, 12-26 to 31
+    LAST = ['采矿工具改良II', '手工工艺改良II', '炊具改良II', '农具改良II', '骑术训练II', '元素精通II']
+    NODES = ['矿渣回收II', '卡片回收II', '拓荒良具I', '意外收获I']
 
     @pytest.fixture
     def trees(self, clock, monkeypatch):
-        def make(nodes, points):
-            device = SimTrees(clock, nodes, points)
+        def make(nodes, points, **kwargs):
+            device = SimTrees(clock, nodes, points, **kwargs)
             main = Home(Config('template', task='Home'), device=device)
             device.screenshot()
             opened = []
@@ -129,7 +174,7 @@ class TestWalk:
             def learn(tech):
                 device.points -= 1
                 device.learnt.append(tech.cn)
-                del device.nodes[tech.cn]
+                device.nodes.remove(tech.cn)
                 return True
 
             monkeypatch.setattr(main, 'ui_ensure', lambda page: None)
@@ -143,34 +188,79 @@ class TestWalk:
     def test_no_points(self, trees):
         # nothing to spend: the page is read and left, it was walked from end to end every day
         main, device, _ = trees(self.NODES, 0)
-        assert main.tech() == 0
+        assert main.tech() == 0 and not main.tech_missed
         assert device.drags == [] and device.clicks == []
 
     def test_learn(self, trees):
         # 12-23: 109 drags and 9.4 min for two nodes
         main, device, opened = trees(self.NODES, 2)
-        assert main.tech() == 2
+        assert main.tech() == 2 and not main.tech_missed
         assert len(device.learnt) == 2 and device.points == 0
-        # 农牧 has no dot, it is not opened
-        assert [str(b) for b in device.clicks].count('TECH_TAB_2') == 0
-        # each node once to see what it is, the chosen ones again
-        assert len(opened) == 5
+        # the game data tell which node a dot belongs to: none is opened but to learn it
+        assert len(opened) == 2
         # 12-23 04:39: nodes opened twice left their clicks in the record, the next click of Home raised
         # GameTooManyClickError and it broke off before the farm, the feeding and the orders
         assert set(map(str, opened)) <= set(device.records_removed)
-        assert len(device.drags) <= 35
+        assert len(device.drags) <= 12
+
+    @pytest.mark.parametrize('lost', [0, 2, 3])
+    def test_the_six_of_level_60(self, trees, lost):
+        """12-26 to 31: 6 points, 4 nodes seen, 0, 0, 1, 0, 1 and 1 learnt a day"""
+        main, device, opened = trees(self.LAST, 6, column=4, lost=lost)
+        assert main.tech() == 6 and not main.tech_missed
+        assert sorted(device.learnt) == sorted(self.LAST) and len(opened) == 6
 
     def test_all(self, trees):
         # more points than nodes: learnt on the way
-        main, device, _ = trees(self.NODES, 20)
-        assert main.tech() == 3 and device.nodes == {}
+        main, device, opened = trees(self.NODES, 20)
+        assert main.tech() == 4 and device.nodes == [] and len(opened) == 4
 
-    def test_place_is_kept(self, trees):
+    def test_a_tree_without_a_dot_stays_closed(self, trees):
+        main, device, _ = trees(['矿渣回收II'], 1)
+        assert main.tech() == 1
+        assert not {'TECH_TAB_2', 'TECH_TAB_3'} & set(map(str, device.clicks))
+
+    @pytest.mark.parametrize('lost', [0, 2])
+    @pytest.mark.parametrize('turns', [1, 2])
+    def test_place(self, trees, monkeypatch, lost, turns):
+        # every place from every other one, with a finger's way that turns one page or two
+        from tasks.home import tech as module
+        monkeypatch.setattr(module, 'TECH_TURN', {1: 420, 2: 640})
+        main, device, _ = trees(self.NODES, 2, lost=lost, turns=turns)
+        for start in range(0, 12, 2):
+            for level in (45, 25, 5, -5):
+                device.column = start
+                device.screenshot()
+                assert main.tech_place(1, level) and device.column == level // 5 + 1
+
+    def test_a_place_that_is_not_read(self, trees, monkeypatch):
+        """Something over the numbers for two turns: the place is found again, nothing is given up for the day"""
         main, device, _ = trees(self.NODES, 2)
-        TECH_DRAG.offset = None
-        assert main.tech_place(3, 0) and device.offset == 0
-        assert main.tech_place(3, 1400) and abs(device.offset - 1400) <= 40
-        assert abs(TECH_DRAG.offset - device.offset) <= 3
+        read, blind = main.tech_column, [0]
+
+        def column():
+            blind[0] += 1
+            return None if 1 < blind[0] <= 5 else read()
+
+        monkeypatch.setattr(main, 'tech_column', column)
+        assert main.tech_place(1, 5) and device.column == 2
+
+    def test_home_looks_again_the_same_day(self, trees, monkeypatch):
+        main, device, _ = trees(self.LAST, 6)
+        monkeypatch.setattr(main, 'tech_place', lambda tab, level: False)
+        assert main.tech() == 0 and main.tech_missed
+
+    def test_another_node_is_not_learnt(self, trees, monkeypatch):
+        main, device, _ = trees(['矿渣回收II'], 1)
+        monkeypatch.setattr(main, 'tech_open', lambda button: HomeTechnology.find('伐木技法改进'))
+        assert main.tech() == 0 and main.tech_missed and device.learnt == []
+
+
+def test_every_node_has_a_place():
+    nodes = [node for node in all_technologies() if not node.is_auto_unlock]
+    assert len(nodes) == 60 == len({(n.category, n.player_level, n.row) for n in nodes})
+    assert all(n.row in (2, 3, 4, 5) and n.player_level in range(5, 65, 5) and (n.row == 3 or not n.big) for n in nodes)
+    assert all(HomeTechnology.find(n.name).cn == n.name for n in nodes)
 
 
 def test_nodes_opened_leave_the_click_record(clock, monkeypatch):
@@ -187,25 +277,19 @@ def test_nodes_opened_leave_the_click_record(clock, monkeypatch):
     device.on_click = lambda button: (record.click_record_add(button), record.click_record_check())
     device.click_record_remove = record.click_record_remove
     main = Home(Config('template', task='Home'), device=device)
-    nodes = [ClickButton((x, 367, x + 10, 377), name=f'TECH_NODE_{x}_367') for x in (1111, 612)]
-    techs = {b.name: HomeTechnology.find(n) for b, n in zip(nodes, ('矿渣回收II', '卡片回收II'))}
+    nodes = {HomeTechnology.find(name): ClickButton((x, 367, x + 10, 377), name=f'TECH_NODE_{x}')
+             for name, x in (('矿渣回收II', 1111), ('卡片回收II', 612))}
 
     def tech_open(button):
         # a slow page takes three taps
         for _ in range(3):
             device.click(button)
-        return techs[button.name]
 
-    monkeypatch.setattr(main, 'tech_place', lambda tab, offset: True)
-    monkeypatch.setattr(main, 'tech_tab_selected', lambda tab: tab == 2)
-    monkeypatch.setattr(module.TECH_DRAG, 'offset', None)
-    monkeypatch.setattr(main, 'tech_tab_dot', lambda tab: tab == 2)
-    monkeypatch.setattr(main, 'tech_dots', lambda: nodes)
     monkeypatch.setattr(main, 'tech_open', tech_open)
     monkeypatch.setattr(main, 'tech_panel_close', lambda: device.click(module.TECH_PANEL_CLOSE))
-    monkeypatch.setattr(module.TECH_DRAG, 'drag', lambda main: False)
     for _ in range(6):
-        assert main.tech_walk()[1] == 0
+        for tech, button in nodes.items():
+            assert not main.tech_learn(tech, button)
     device.click(ClickButton((1230, 40, 1240, 50), name='MENU_BACK'))
     assert list(record.click_record) == ['MENU_BACK']
 

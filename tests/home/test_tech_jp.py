@@ -25,7 +25,8 @@ class TestTechJP:
         assert main.ui_page_appear(page_home_tech_tree)
         assert main.tech_points() == 3
         assert main.tech_tab_dot(1) and main.tech_tab_dot(2) and main.tech_tab_dot(3)
-        assert len(main.tech_dots()) == 1
+        assert main.tech_column() == 45
+        assert [tech.cn for tech in main.tech_dots(1)] == ['节材之赐']
 
     @image('home/jp_tech_panel.webp')
     def test_panel(self, main: Home):
