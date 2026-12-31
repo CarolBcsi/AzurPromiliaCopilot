@@ -415,7 +415,8 @@ class TestTablePercent:
 
 
 class TestMillCallsTheCook:
-    def run(self, monkeypatch, satiety=(500, 30700), leads=False, foods=('food',), due=3, finish=(), more=False):
+    def run(self, monkeypatch, satiety=(500, 30700), leads=False, foods=('food',), due=3, finish=(), more=False,
+            cook=True):
         from datetime import timedelta
         from alasio.base.timer import getnow
         from tasks.home import home
@@ -424,16 +425,22 @@ class TestMillCallsTheCook:
         done = []
         main = home.HomeMillTask.__new__(home.HomeMillTask)
         main.config = SimpleNamespace(
-            cross_get=lambda *keys: getnow() + timedelta(hours=due),
+            cross_get=lambda *keys: getnow() + timedelta(hours=due), is_task_enabled=lambda name: cook,
             task_call=lambda name, force_call: done.append((name, force_call)) or True,
             task_delay=lambda target, server_update: done.append(round((target - getnow()).total_seconds() / 3600, 1)))
         main.loop_begin = main.home_state = lambda: None
-        main.ui_ensure = main.loop_end = lambda _: None
+        main.ui_ensure = lambda page, skip_first_screenshot=True: None
         main.loop_batches = lambda task: None
-        main.loop_leads = lambda: leads
+        # The task leads the loop until loop_end(), asked after it the answer is always no
+        led = [leads]
+        main.loop_leads = lambda: led[0]
+        main.loop_end = lambda _: led.__setitem__(0, False)
         main.mill = lambda: list(finish)
         main.mill_started, main.mill_more = 0, more
-        main.hub_satiety = satiety
+        # Full when the mill began, the table is read again before the rest
+        main.hub_satiety = 30000, 30700
+        main.get_hub_satiety = lambda: satiety
+        main.record_satiety = lambda current, total: None
         main.feed_need, main.feed_percent = lambda: 3000, lambda: 0
         main.feed_allowed_foods = lambda: list(foods)
         home.HomeMillTask.run(main)
@@ -445,7 +452,7 @@ class TestMillCallsTheCook:
 
     @pytest.mark.parametrize('case', [
         dict(satiety=(3000, 30700)), dict(satiety=(0, 0)), dict(leads=True), dict(foods=()), dict(due=0),
-        dict(finish=(7200,), more=True)])
+        dict(cook=False), dict(finish=(7200,), more=True)])
     def test_not_called(self, monkeypatch, case):
         assert [step for step in self.run(monkeypatch, **case) if isinstance(step, tuple)] == []
 
