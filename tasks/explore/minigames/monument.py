@@ -580,7 +580,8 @@ class MonumentSquare:
             here = fix.position
             point = step['stand_pos']
             if (here is None or not fix.local or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
-                    or not 1.15 <= math.dist(here, point[:2]) <= 2.4 or push_aligned(here, step)):
+                    or not 1.15 <= math.dist(here, point[:2]) <= 2.4
+                    or 'box_pos' in step and push_aligned(here, step)):
                 return False
             height = ui.nav_height_here(here)
             if height is not None and abs(height - point[2]) > 1.5:
@@ -976,7 +977,10 @@ class MonumentSquare:
             else:
                 vias = pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor)
             for via in vias:
-                if not self._walk(via, threshold=0.8):
+                # 10215 JP 12-31 22:19:57: the tablet before had been checked from the ground below the board, whose
+                # edge held her 1.9 m before the corner. Up over it once, as before a push
+                if not self._walk(via, threshold=0.8) and not (
+                        self._step_onto_board({'stand_pos': via}) and self._walk(via, threshold=0.8)):
                     return False
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
