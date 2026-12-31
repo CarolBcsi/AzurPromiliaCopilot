@@ -1541,9 +1541,9 @@ class TestRare:
         assert self.told(main) == ['throw60', 'hit1', 'hit1', 'throw0']
 
     def test_not_alone_not_hit(self, config):
-        """Checked once more from another side, then cards only"""
-        main, _ = self.run(config, ['low_rate', 'low_rate', 'caught'], alone=False)
-        assert main.log == ['throw60', 'throw60', 'throw0'] and main.around[1:] == [True, False]
+        """Checked again from other sides, then cards only"""
+        main, _ = self.run(config, ['low_rate'] * 4 + ['caught'], alone=False)
+        assert main.log == ['throw60'] * 4 + ['throw0'] and main.around[1:] == [True] * 3 + [False]
 
     def test_a_look_right_before_each_hit(self, config):
         main, _ = self.run(config, ['low_rate', 'low_rate', 'caught'], bars=(100, 95, 90, 85, 80))
@@ -1553,7 +1553,8 @@ class TestRare:
         # What was locked on is not surely it, or nothing told that it is alone: once more from elsewhere
         ([True] * 9, [False], ['look', 'throw60', 'look', 'hit1', 'look', 'hit1', 'throw60'], [True, False]),
         ([False] + [True] * 9, [], ['throw60', 'look', 'hit1', 'look', 'hit1', 'throw60'], [True, False]),
-        ([False] + [True] * 9, [False], ['throw60', 'look', 'throw0'], [True, False]),
+        ([False] * 2 + [True] * 9, [False] * 2, ['throw60', 'throw60', 'look', 'throw60', 'look', 'throw0'],
+         [True] * 3 + [False]),
         # Once it was hit there is no second try
         ([True] * 9, [True, False], ['look', 'hit1', 'look', 'throw0'], [False]),
         ([True, False], [], ['look', 'hit1', 'throw0'], [False])])
@@ -1567,11 +1568,12 @@ class TestRare:
         ([0, 45], ['look', 'hit1', 'look', 'hit1', 'throw60']), ([0, 0, 45], ['throw60', 'look', 'hit1', 'look', 'hit1',
                                                                               'throw60']),
         # Not at all, or the team is too far above it
-        ([0, 0, 0], ['throw60', 'throw0']), ([0, 20], ['throw0'])])
+        ([0] * 5, ['throw60', 'throw60', 'throw60', 'throw0']), ([0, 20], ['throw0'])])
     def test_a_level_not_read_at_once(self, config, monkeypatch, levels, log):
         monkeypatch.setattr(config.GrowTeamLevel, 'update', lambda: None)
         config.GrowTeamLevel.Value, left = 70, list(levels)
-        main = Catcher(config, '星云伊欧', ['low_rate'] * (1 + (log[0] == 'throw60')) + ['caught'])
+        looks = max(log.count('throw60') + (log[-1] == 'throw0'), 1)
+        main = Catcher(config, '星云伊欧', ['low_rate'] * looks + ['caught'])
         main.bars, main.rare_level = [100, 95, 90], lambda: left.pop(0)
         main.rare_beatable = lambda: SpecialKiboCatch.rare_beatable(main)
         assert main.rare_run((0., 0.)) == 'caught' and main.log == ['throw60', *log] and not left
