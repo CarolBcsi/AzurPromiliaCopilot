@@ -10,7 +10,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.goal_line import behind_goal
 
@@ -472,10 +472,8 @@ def crate_prompt(image):
     if len(rows) != 1 or abs(rows[0].center[1] - 364) > 10:
         return None
     row = rows[0]
-    text = row.ocr_text.replace(' ', '').replace('？', '?')
-    if text != '藏在这里?':  # cn-only: the JP words are in no table, and no other action is a question
-        if game_lang() != 'jp' or not text.endswith('?'):
-            return None
+    if row.ocr_text.replace(' ', '').replace('？', '?') not in variants('藏在这里?'):
+        return None
     return row
 
 

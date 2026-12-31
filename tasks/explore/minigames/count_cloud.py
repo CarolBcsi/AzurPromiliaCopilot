@@ -45,6 +45,7 @@ from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import ClickButton, get_button
 from module.base.words import variants
 from module.ocr.ocr import Ocr
+from tasks.explore.minigames.cloud_readings import OCR_CLOUD_WAVE, WAVE
 from tasks.explore.minigames.drawer import note_stars
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.world.world import FAILED
@@ -52,7 +53,6 @@ from tasks.map.world.world import FAILED
 # The speaker name moves above or below the choice area as the dialogue advances.
 OCR_CLOUD_LINE = Ocr((260, 501, 1030, 636), name='OCR_CLOUD_LINE')
 OCR_CLOUD_CHOICES = Ocr((780, 180, 1250, 491), name='OCR_CLOUD_CHOICES')
-OCR_CLOUD_WAVE = Ocr((583, 638, 706, 695), name='OCR_CLOUD_WAVE')
 OCR_CLOUD_RESULT = Ocr((575, 446, 729, 491), name='OCR_CLOUD_RESULT')
 
 
@@ -958,7 +958,7 @@ def _read_wave(ui, total):
     # PL20404: over the moving fill, 第5/5波 alternated with 第575波.
     if total == 5 and text == '第575波':
         return 5
-    match = re.fullmatch(r'第([1-9])/([1-9])波', text)
+    match = re.fullmatch(WAVE, text)
     if match and int(match[2]) == total and int(match[1]) <= total:
         return int(match[1])
     return None

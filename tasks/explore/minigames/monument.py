@@ -31,7 +31,7 @@ PRESS = ('按压',)
 # From how far a tablet and a pillar show their row, with the error of a fix
 TABLET_REACH, PILLAR_REACH = 2.8, 3.2
 # Two objects of different kinds this near to each other in distance could be in either order
-SAME_DISTANCE = .35
+SAME_DISTANCE = .15
 
 
 def which_actions(here, tablets, pillars, count):
@@ -54,6 +54,7 @@ def which_actions(here, tablets, pillars, count):
     unknown = [None] * count
     if len(objects) < count:
         return unknown
+    # 20385 between both: .40 (CN 12-15 21:10) and .21 (JP 12-31 19:32) apart, the pillar nearer and its row first.
     # Every kind in front of the last row has to stay there, and the first one that shows no row behind it
     for (a, first), (b, second) in zip(objects[:count], objects[1:]):
         if first != second and b - a < SAME_DISTANCE:

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from module.base.lang import game_lang, set_game_lang
+from module.base.words import has_word, row_word
 from module.ocr.ocr import BoxedResult, Ocr
 from tasks.explore.minigames import altar, monument
 from tasks.explore.minigames.action_rows import ActionRows
@@ -48,6 +49,14 @@ def test_what_is_no_action_stays_as_read_and_cn_is_untouched(monkeypatch, jp):
     assert OCR_MG_INTERACT.detect_and_ocr(IMAGE) is rows
 
 
+def test_a_row_the_board_can_not_tell_is_none_of_both(monkeypatch, jp):
+    reader = ActionRows((730, 190, 995, 545))
+    reader.push_or_press = lambda count: [None] * count
+    _screen(monkeypatch, ('押す', (776, 350, 840, 378)))
+    row, = reader.detect_and_ocr(IMAGE)
+    assert row_word(row.ocr_text, ('推动', '按压')) is None and not has_word(row.ocr_text, '推动')
+
+
 def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
     reader = ActionRows((730, 190, 995, 545))
     reader.push_or_press = lambda count: ['按压', '推动'][:count]
@@ -61,7 +70,9 @@ def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
     # Beside the pillar, the tablet out of reach
     ((0., 4.2), 1, ['按压']),
     # As near to one as to the other
-    ((0., 2.0), 1, [None]), ((0., 2.0), 2, [None, None]),
+    ((0., 2.0), 1, [None]), ((0., 2.05), 2, [None, None]),
+    # 20385 on 12-31, .2 m nearer to the pillar
+    ((0., 2.1), 2, ['按压', '推动']),
     # More rows than there are objects
     ((0., -1.5), 2, [None, None]), ((0., 9.), 1, [None]),
 ])

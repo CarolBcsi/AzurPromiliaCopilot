@@ -17,6 +17,7 @@ ACTIONS = (
 # A tablet and a pillar of a board (T13): both are 押す on JP, see monument.py which_actions()
 PUSH_OR_PRESS = ('推动', '按压')
 PUSH_OR_PRESS_JP = '押す'
+UNKNOWN = '?'
 # px. The box of a word, CN and JP: 押す and 开启 42, キボ変身 72, コンテンツ解放 120
 WIDTH, LETTER = 11, 15.5
 
@@ -34,7 +35,8 @@ class ActionRows(Ocr):
         words = {}
         if pushes and self.push_or_press is not None:
             pushes.sort(key=lambda i: rows[i].center[1])
-            words = dict(zip(pushes, self.push_or_press(len(pushes))))
+            # What nobody can tell is neither of them: 押す alone would pass for 推动
+            words = {i: word or UNKNOWN for i, word in zip(pushes, self.push_or_press(len(pushes)))}
         return [in_cn(row, words.get(i)) for i, row in enumerate(rows)]
 
 
