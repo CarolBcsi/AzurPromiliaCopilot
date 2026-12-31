@@ -48,7 +48,8 @@ def duel(work, monkeypatch):
     main.config.KiboDuel.Challenge = True
     stage = SimpleNamespace(id=1, area=1, tier=1, cn='', difficulty=1, recommend_level=1)
     main.duel_leftover = lambda: False
-    main.duel_map_open = main.duel_map_panel_close = main.duel_start = main.duel_retry = lambda: True
+    main.duel_map_open = main.duel_map_panel_close = main.duel_retry = lambda: True
+    main.duel_start = lambda lesson=False: True
     main.duel_reach = lambda *args: True
     main.duel_pick = lambda record, skip: (stage, None, [])
     main.duel_need = lambda: 3
