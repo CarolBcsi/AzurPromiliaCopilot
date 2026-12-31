@@ -4,6 +4,8 @@ The column of actions beside the character, given in the words of the CN client 
 The solvers compare the rows with CN words and with the places the short CN words stand at. A JP row comes back as the
 CN word with the box this word would have (the text starts at the same x on both), so none of them needs a JP branch.
 """
+import re
+
 from module.base.lang import game_lang
 from module.base.words import is_row
 from module.ocr.ocr import BoxedResult, Ocr
@@ -18,6 +20,9 @@ ACTIONS = (
 PUSH_OR_PRESS = ('推动', '按压')
 PUSH_OR_PRESS_JP = '押す'
 UNKNOWN = '?'
+# While a board is played: the star and the distance of the tracked goal lay on the す, 「押」 and 「押15m」 for 11 s
+# (10202, 01-01 00:26:35). No other row of JP begins with it
+COVERED = re.compile(r'押す?\d*[mM]?')
 # 開く was read so for 12 s on end (10202, 12-31)
 OPEN = str.maketrans('开<＜〈', '開くくく')
 # px. The box of a word, CN and JP: 押す and 开启 42, キボ変身 72, コンテンツ解放 120
@@ -33,7 +38,9 @@ class ActionRows(Ocr):
         rows = super().detect_and_ocr(image, direct_ocr)
         if game_lang() != 'jp':
             return rows
-        pushes = [i for i, row in enumerate(rows) if ''.join(row.ocr_text.split()) == PUSH_OR_PRESS_JP]
+        texts = [''.join(row.ocr_text.split()) for row in rows]
+        pushes = [i for i, text in enumerate(texts)
+                  if text == PUSH_OR_PRESS_JP or self.push_or_press is not None and COVERED.fullmatch(text)]
         words = {}
         if pushes and self.push_or_press is not None:
             pushes.sort(key=lambda i: rows[i].center[1])

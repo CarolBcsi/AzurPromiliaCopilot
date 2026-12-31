@@ -68,6 +68,19 @@ def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
     assert [r.ocr_text for r in reader.detect_and_ocr(IMAGE)] == ['推动', '按压']
 
 
+@pytest.mark.parametrize('text, row', [
+    ('押', True), ('押15m', True), ('押す9m', True), ('押 14 m', True), ('押して解放', False), ('15m', False),
+])
+def test_a_row_under_the_distance_of_the_tracked_goal(monkeypatch, jp, text, row):
+    # 10202 01-01 00:26:35: read so for 11 s, she stood right before the tablet
+    reader = ActionRows((730, 190, 995, 545))
+    _screen(monkeypatch, (text, (776, 350, 840, 378)))
+    # Nowhere else but on a board
+    assert reader.detect_and_ocr(IMAGE)[0].ocr_text == text
+    reader.push_or_press = lambda count: ['推动'] * count
+    assert (reader.detect_and_ocr(IMAGE)[0].ocr_text == '推动') is row
+
+
 T, P = '推动', '按压'
 
 
