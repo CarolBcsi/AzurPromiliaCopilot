@@ -215,6 +215,12 @@ FILL_HEIGHT = (1, 5.5)
 FILL_LONG = 20
 FILL_SHORT = 3
 FILL_SHARE = .75
+# A level is found at steps of LEVEL_STEP in size. Told too large, its bar is looked for too low and too far left: her
+# own Lv.70 was 「a kibo」 in 9 pictures of JP (up to 12-31 20:12), the middle of its fill at 8.4 to 9.7, and at -28 its
+# begin. A fill as high as that is measured with the smaller sizes too. Of 5959 levels on films and pictures, most of
+# CN, not one reads differently by it, nor do the 510 plates with an icon
+FILL_HIGH = 10
+FILL_SIZES = (1., .93, .87)
 # The HP bar of her own, over a kibo that stands low on the screen: a line as straight as theirs (live 12-25, 星彩浮云)
 OWN_BAR = (501, 650, 778, 658)
 
@@ -475,8 +481,9 @@ def _fill_length(image, x, y, scale):
             begin, middle = (left + x1 - x) / scale, (top + y1 + high / 2 - y) / scale
             # What the edge of the screen cuts off may begin anywhere
             if (left + x1 > 0 and area >= .5 * wide * high and FILL_HEIGHT[0] <= high / scale <= FILL_HEIGHT[1]
-                    and FILL_Y[0] <= middle <= FILL_Y[1]
-                    and any(abs(begin - start) <= FILL_ASIDE for start in FILL_LEFT)):
+                    and any(FILL_Y[0] <= middle / size <= FILL_Y[1]
+                            and any(abs(begin / size - start) <= FILL_ASIDE for start in FILL_LEFT)
+                            for size in (FILL_SIZES if middle < FILL_HIGH else (1.,)))):
                 length = max(length, wide / scale)
     return length
 
