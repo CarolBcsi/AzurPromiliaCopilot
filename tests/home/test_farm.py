@@ -4,7 +4,10 @@ from alasio.base.image.imfile import image_load
 from alasio.ext import env
 from alasio.testing.screenshot import image
 
+from assets.home.farm.asset import AUTO_SEED, AUTO_SEED_ON
+from module.base.lang import set_game_lang
 from module.config.config import Config
+from tasks.base.page import page_home_farm
 from tasks.home.farm import plan_seeds
 from tasks.home.home import Home
 from tasks.home.keywords import HomeSeed
@@ -312,3 +315,37 @@ def test_only_what_was_deposited_counts(clock, monkeypatch, seen, deposited):
     monkeypatch.setattr(main, 'seed_card_area', lambda offset: (0, 0, 10, 10))
     assert main.seed_type_quantity(HomeSeed.find(1), 20) == deposited
     assert len(device.clicks) == (deposited > 0)
+
+
+class TestSeedOption:
+    """自动领取收获物中的种子, fading in with the page over the hub"""
+
+    @pytest.mark.parametrize('page, shares, taps', [
+        # Half drawn the label is known and the on state is not: no tap on an option that is on
+        ('farm_auto_seed.webp', (.3, .6, .6, 1), 0),
+        ('farm_auto_seed.webp', (1,), 0),
+        ('hub.webp', (1,), 0),
+    ])
+    def test_fades_in(self, clock, monkeypatch, page, shares, taps):
+        hub, full = (image_load(env.PROJECT_ROOT.joinpath(f'collection/home/{name}')) for name in ('hub.webp', page))
+        frames = [(full * share + hub * (1 - share)).astype(np.uint8) for share in shares]
+        device = SimDevice(clock)
+        device.render = lambda: frames.pop(0) if len(frames) > 1 else frames[0]
+        device.screenshot()
+        main = Home(Config('template', task='Home'), device=device)
+        main.farm_enable_seed_option(AUTO_SEED, AUTO_SEED_ON, page_home_farm)
+        assert len(device.clicks) == taps
+
+    def test_off_is_turned_on(self, clock):
+        set_game_lang('jp')
+        try:
+            off, on = (image_load(env.PROJECT_ROOT.joinpath(f'collection/home/{name}'))
+                       for name in ('jp_farm_auto_seed_off.webp', 'jp_farm_auto_seed.webp'))
+            device = SimDevice(clock)
+            device.render = lambda: on if device.clicks else off
+            device.screenshot()
+            main = Home(Config('template', task='Home'), device=device)
+            main.farm_enable_seed_option(AUTO_SEED, AUTO_SEED_ON, page_home_farm)
+            assert len(device.clicks) == 1
+        finally:
+            set_game_lang('cn')

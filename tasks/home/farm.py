@@ -295,8 +295,10 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         else:
             logger.warning(f'Seed option {label} not found')
             return
-        if self.appear(on):
-            return
+        for _ in self.loop(timeout=1):
+            # The label is recognised earlier than the on state, a tap on an option that is on may turn it off
+            if self.appear(on):
+                return
         logger.info(f'Turn on seed option {label}')
         self.device.click(label)
         for _ in self.loop(timeout=3):
