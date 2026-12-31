@@ -359,6 +359,8 @@ CASES = {
     # With the lines drawn on the same scenes in tests/explore/test_action_rows.py
     'tasks/explore/minigames/monument.py:outlined_object': [
         case(function('tasks.explore.minigames.monument', 'outlined_object'))],
+    'tasks/explore/minigames/monument.py:_behind_dots': [
+        case(function('tasks.explore.minigames.monument', '_behind_dots'), nothing=(False,))],
     'tasks/freebies/notice.py:red_dots': [
         case(function('tasks.freebies.notice', 'red_dots', (0, 0, 1280, 720)))],
     'tasks/kibo/plate.py:kibo_level_plates': [

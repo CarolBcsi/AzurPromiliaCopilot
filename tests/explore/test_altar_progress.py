@@ -362,6 +362,9 @@ def test_an_unreadable_read_does_not_drop_the_one_before_it(monkeypatch, order, 
     completed = set()
     assert altar._count(ui, goals=(guard, bare, board), completed=completed) == count
     assert completed == {2: {0, 1}, 1: {0}}.get(count, set())
+    # Right after the opening the last full reading counts, it is no 0/3 (01-01 00:02:02)
+    last = {'t': 2, 'u': 1}.get(order.strip('.?')[-1:])
+    assert altar._count(ui, goals=(guard, bare, board), fresh=True) == (count if count is not None else last)
 
 
 @pytest.mark.parametrize('bad', [
@@ -394,6 +397,69 @@ def test_10199_covered_guard_requires_two_full_independent_fractions(monkeypatch
     if bad in ('wrong_label', 'misplaced', 'duplicate', 'extra_counter', 'other_altar'):
         fraction.assert_not_called()
     assert not ui.clicks
+
+
+def _reads(monkeypatch, ui, goals, order):
+    guard, bare, board = goals
+    reads = {'2': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0/1')],
+             '3': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '1/1')],
+             '1': [_row(guard + '1/1'), _row(bare + '0/1'), _row(board + '0/1')],
+             # The '/1' of the last one is covered
+             's': [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0')],
+             '?': [_row(guard + 'x')]}
+
+    def frames(skip_first, timeout):
+        ui.limit = timeout.limit
+        for ui.device.image in order:
+            yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(altar, '_active', lambda _: True)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda image: reads[image])
+
+
+@pytest.mark.parametrize('order, count', [
+    # 01-01 00:40:58 on JP: twice the old count, then the pillar stood
+    ('2233', 3), ('22?33', 3), ('2222', 2), ('11', 1), ('2211', 1), ('223', None), ('???', None), ('3', None),
+])
+def test_after_a_repair_the_old_count_is_not_yet(monkeypatch, order, count):
+    ui = _ui(minigame_spec(10202))
+    goals = altar.repair_goals(minigame_spec(10202))
+    _reads(monkeypatch, ui, goals, order)
+    assert altar._count_repaired(ui, 2, goals) == count
+    assert ui.limit == 10
+
+
+@pytest.mark.parametrize('order, count', [
+    ('2', 2), ('?2?', 2), ('s', None), ('?s', None),
+    # The same count read twice
+    ('2s', 2), ('s2', 2), ('ss', 2), ('1s', None),
+])
+def test_a_single_reading_counts_with_every_fraction_whole(monkeypatch, order, count):
+    ui = _ui(minigame_spec(10202))
+    goals = altar.repair_goals(minigame_spec(10202))
+    _reads(monkeypatch, ui, goals, order)
+    assert altar._count(ui, goals=goals, fresh=True) == count
+
+
+def test_turning_the_camera_from_a_marker_gives_the_reading_its_time_again(monkeypatch):
+    spec = minigame_spec(10202)
+    ui = _ui(spec)
+    guard, bare, board = goals = altar.repair_goals(spec)
+    clean = [_row(guard + '1/1'), _row(bare + '1/1'), _row(board + '0/1')]
+    reads = iter([[clean[0], _row(bare), clean[2]]] * 2 + [clean] * 2)
+    ui.joystick = SimpleNamespace(camera_turn=lambda _angle: setattr(ui, 'turned', True))
+    limits = []
+
+    def frames(skip_first, timeout):
+        monkeypatch.setattr(timeout, 'reset', lambda: limits.append(ui.turned))
+        while True:
+            yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(altar, '_active', lambda _: True)
+    monkeypatch.setattr(altar.OCR_ALTAR_ROWS, 'detect_and_ocr', lambda _: next(reads))
+    assert altar._count(ui, goals=goals) == 2 and limits == [True]
 
 
 def test_grouped_goals_keep_the_full_reader(monkeypatch):

@@ -68,6 +68,19 @@ def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
     assert [r.ocr_text for r in reader.detect_and_ocr(IMAGE)] == ['推动', '按压']
 
 
+@pytest.mark.parametrize('text, row', [
+    ('押', True), ('押15m', True), ('押す9m', True), ('押 14 m', True), ('押して解放', False), ('15m', False),
+])
+def test_a_row_under_the_distance_of_the_tracked_goal(monkeypatch, jp, text, row):
+    # 10202 01-01 00:26:35: read so for 11 s, she stood right before the tablet
+    reader = ActionRows((730, 190, 995, 545))
+    _screen(monkeypatch, (text, (776, 350, 840, 378)))
+    # Nowhere else but on a board
+    assert reader.detect_and_ocr(IMAGE)[0].ocr_text == text
+    reader.push_or_press = lambda count: ['推动'] * count
+    assert (reader.detect_and_ocr(IMAGE)[0].ocr_text == '推动') is row
+
+
 T, P = '推动', '按压'
 
 
@@ -126,6 +139,21 @@ def test_the_outline_of_a_tablet_that_is_half_covered():
     image = _drawn([(689, 217), (792, 217), (823, 252), (820, 440), (784, 458), (674, 456)])
     image[200:480, 440:680] = 70
     assert monument.outlined_object(image, 2) == T
+
+
+def test_the_outline_behind_the_dots_of_her_kibo():
+    # 10215 JP 12-31 23:06:46: the tablet was told as a pillar, and the pillar was pressed
+    def dotted(image):
+        image = image.copy()
+        image[np.indices(image.shape[:2]).sum(axis=0) % 2 == 0] = 160
+        return image
+
+    assert monument.outlined_object(dotted(_drawn(*TABLET))) == T
+    # Nothing but the sides of a tablet is sure then
+    assert monument.outlined_object(dotted(_drawn(*PILLAR))) is None
+    assert monument.outlined_object(dotted(_drawn())) is None
+    # A line that ends at the edge of the area is not longer for that
+    assert monument.outlined_object(dotted(_drawn([(600, monument.OUTLINE_SIDE_Y + 13), (600, 560)]))) is None
 
 
 def test_a_white_wall_is_no_outline():
@@ -240,4 +268,4 @@ def test_a_pillar_that_is_down_with_the_one_behind_her_still_up():
     image = np.full((720, 1280, 3), 60, np.uint8)
     image[455:535, 440:760] = 60, 130, 250
     image[545:690, 420:920] = 250, 130, 70
-    assert monument.pillar_up(image) is True and monument.pillar_up(image, monument.TWIN_BOTTOM) is False
+    assert monument.pillar_up(image) is True and monument.pillar_up(image, ahead=True) is False

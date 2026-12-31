@@ -34,10 +34,11 @@ class Pair:
         self.stuck, self.pressed, self.walks = stuck, [], []
         self.minimap = SimpleNamespace(position=place, update=lambda *_a, **_k: self.fix())
         self.device = SimpleNamespace(image=None, click=lambda _button: self.press())
-        monkeypatch.setattr(monument, 'pillar_up', lambda _image: self.light())
+        monkeypatch.setattr(monument, 'pillar_up', lambda _image, **_kw: self.light())
         monkeypatch.setattr(monument, 'walk_pulse', self.turn)
         monkeypatch.setattr(runner, 'find_safe_interact_row',
                             lambda _image, keywords: ('按压', '按压') if self.offered() else None)
+        monkeypatch.setattr(type(runner.OCR_MG_INTERACT), 'detect_and_ocr', lambda _ocr, _image: self.rows())
 
     def fix(self):
         return SimpleNamespace(position=self.minimap.position, camera=self.camera)
@@ -51,6 +52,9 @@ class Pair:
     def offered(self):
         near = [p for p in self.up if self.gap(p) <= 2.45 and self.aside(p, self.facing) < 112]
         return min(near, key=lambda p: self.aside(p, self.facing), default=None)
+
+    def rows(self):
+        return [SimpleNamespace(ocr_text='按压')] * bool(self.offered())
 
     def light(self):
         seen = [p for p in self.up if self.gap(p) <= 3 and self.aside(p, self.camera) < 60]
@@ -200,3 +204,63 @@ def test_from_below_the_edge_one_hop_leads_to_the_corner(monkeypatch, needed):
     ui.up[FIRST[:2]] = ui.up[SECOND[:2]] = False
     assert board._toggle(SECOND) is (needed == 1)
     assert ui.hops == 1 and ui.pressed == ([SECOND[:2]] if needed == 1 else [])
+
+
+@pytest.mark.parametrize('ignored, moved, count', [(1, 0, 2), (9, 0, 2), (9, .5, 1), (0, 0, 1)])
+def test_a_walk_without_a_step_is_tried_once_more(ignored, moved, count):
+    # 12-31 22:57:14 on JP: the game waited for its server and did not take the stick
+    walks = []
+
+    def walk(_plane, point, **_kw):
+        walks.append(point)
+        x, z = ui.minimap.position
+        ui.minimap.position = (x + moved, z) if len(walks) <= ignored else point[:2]
+        return len(walks) > ignored
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(126.36, 277.68)), _mg_move_to=walk, is_in_main=lambda: True)
+    assert _board(ui)._walk((126., 278.7, 187.665)) is (ignored < 2)
+    assert len(walks) == count
+
+
+def test_what_glows_beside_the_pillar_ahead_does_not_count():
+    # 12-31 23:22:33 on JP: the pillar was down, an orange glow behind the buttons at the right
+    image = np.full((720, 1280, 3), 40, np.uint8)
+    image[420:560, 380:640] = 40, 120, 255
+    image[540:650, 930:1000] = 220, 120, 60
+    assert monument.pillar_up(image) is True
+    assert monument.pillar_up(image, ahead=True) is False
+    # And one that is up is up, whatever is blue at the left
+    image[420:560, 460:820] = 220, 120, 60
+    assert monument.pillar_up(image, ahead=True) is True
+    assert monument.pillar_up(np.zeros_like(image), ahead=True) is None
+
+
+class Both(Pair):
+    """12-31 23:53:15 on JP: both pillars within 3.5 m offer their row, the upper one is that of the farther pillar"""
+    def near(self):
+        return sorted((p for p in self.up if self.gap(p) <= 3.5), key=self.gap)
+
+    def rows(self):
+        return [SimpleNamespace(ocr_text='按压')] * len(self.near())
+
+    def offered(self):
+        return self.near()[-1] if self.near() else None
+
+
+@pytest.mark.parametrize('stuck', [None, (126.33, 277.72)])
+def test_of_two_rows_none_is_pressed_before_the_other_pillar_is_out_of_reach(monkeypatch, stuck):
+    ui = Both(monkeypatch, place=(126.33, 277.72), stuck=stuck)
+    board = _board(ui)
+    assert board._toggle(FIRST) is (stuck is None)
+    assert ui.pressed == ([FIRST[:2]] if stuck is None else [])
+    if stuck is None:
+        assert ui.gap(SECOND[:2]) > 4 and ui.aside(FIRST[:2], ui.camera) < 5
+
+
+def test_the_low_sun_on_the_wet_floor_is_no_pillar_that_is_up():
+    # 12-31 23:53:30 on JP, both were down
+    image = np.full((720, 1280, 3), 40, np.uint8)
+    image[430:640, 480:530] = 40, 120, 255
+    image[430:640, 540:1000] = 230, 170, 145
+    image[600:640, 540:580] = 220, 120, 60
+    assert monument.pillar_up(image) is True and monument.pillar_up(image, ahead=True) is False
