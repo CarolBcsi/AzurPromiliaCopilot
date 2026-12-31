@@ -116,6 +116,11 @@ def test_the_outline_of_the_object_of_the_first_row(scene):
     assert monument.outlined_object(_drawn(scene=scene)) is None
 
 
+def test_the_upright_edge_of_a_pillar_seen_from_below_the_board():
+    image = _drawn([(380, 636), (380, 575), (470, 455), (745, 455), (775, 500), (775, 556)])
+    assert monument.outlined_object(image) == P
+
+
 def test_the_outline_of_a_tablet_that_is_half_covered():
     # 10215 JP 12-31 21:30: only its bottom and the right side above two rows were left, and it was told as a pillar
     image = _drawn([(689, 217), (792, 217), (823, 252), (820, 440), (784, 458), (674, 456)])
@@ -184,6 +189,26 @@ def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others,
         set_game_lang(before)
     # It is down now, and is raised again from there
     assert toggled == ([(pillar, False)] if back else [])
+
+
+def test_a_tablet_that_stood_on_a_pillar_leaves_the_row_of_the_pillar(monkeypatch):
+    # 10215 JP 12-31 21:52, step 13 of 16
+    from tasks.explore.minigames import runner
+
+    pillar = minigame_spec(20385).object_world_pos(minigame_spec(20385).objects_by_spawner(6021500)[0])
+    for word, slid in ((None, True), (T, False)):
+        board = monument.MonumentSquare(SimpleNamespace(
+            _mg_settle=lambda seconds: None, loop=lambda **kw: range(4), is_in_main=lambda: True,
+            device=SimpleNamespace(image=None)), minigame_spec(20385))
+        board._active = lambda: True
+        board.same_rows = 1
+
+        def look(image, keywords, board=board, word=word):
+            board.same_rows = 1
+            return word and (word, None)
+
+        monkeypatch.setattr(runner, 'find_safe_interact_row', look)
+        assert board._check_slide({'box_pos': pillar, 'to_pos': (3., 0., 0.)}) is slid
 
 
 @pytest.mark.parametrize('before, after, word, slid', [

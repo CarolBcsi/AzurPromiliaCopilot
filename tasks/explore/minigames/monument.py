@@ -39,8 +39,9 @@ OUTLINE_AREA = (200, 120, 1190, 600)
 OUTLINE_HUD = ((1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447), (855, 538, 947, 630))
 # The rows, 50 high each and all of them around this height
 OUTLINE_ROWS, OUTLINE_ROW_Y = (722, 1000), 364
-# So long a piece of an upright line is the side of a tablet. The sides of a pillar lean, none had one on 120 pictures
-OUTLINE_SIDE = 41
+# So long a piece of an upright line is the side of a tablet, and it begins above this height. The sides of a pillar
+# lean, only the edge of its block below the board is upright (10215 JP 12-31 21:52, 56 px from 500 on)
+OUTLINE_SIDE, OUTLINE_SIDE_Y = 41, 450
 OUTLINE_LEAST, OUTLINE_PIECE = 100, 25
 # Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
 # what else is white in a scene mostly have more
@@ -100,8 +101,8 @@ def outlined_object(image, count=1):
     for left, top, right, bottom in (*OUTLINE_HUD, rows):
         white[max(top - y1, 0):max(bottom - y1, 0), max(left - x1, 0):right - x1] = 0
     # 10215 JP 12-31 21:30: her kibo stood before the one side and the rows before the other, 65 px of it were left
-    if cv2.morphologyEx(cv2.dilate(white, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN,
-                        np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
+    if cv2.morphologyEx(cv2.dilate(white[:OUTLINE_SIDE_Y - y1 + OUTLINE_SIDE], np.ones((1, 3), np.uint8)),
+                        cv2.MORPH_OPEN, np.ones((OUTLINE_SIDE, 1), np.uint8)).any():
         return PUSH[0]
     parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
     # The buttons cut it to pieces
@@ -1102,6 +1103,7 @@ class MonumentSquare:
             self.solved += 1
         verified = 0
         rows = self.same_rows
+        uncovered = any(math.dist(p[:2], step['box_pos'][:2]) < .3 for p in self.pillars)
         for _ in self.ui.loop(skip_first=False, timeout=3.5):
             if not self.ui.is_in_main():
                 verified = 0
@@ -1118,8 +1120,9 @@ class MonumentSquare:
                 ok = find_safe_interact_row(self.ui.device.image, keywords=PUSH) is None
                 if rows:
                     # Whose row is left does not matter: she has not moved, so one less is that of the tablet. 10215 JP
-                    # 12-31 21:41: that of the pillar was taken for the tablet that had slid away
-                    ok = self.same_rows < rows
+                    # 12-31 21:41: that of the pillar was taken for the tablet that had slid away. A tablet that stood
+                    # on a lowered pillar leaves the row of that one, the outline tells (21:52)
+                    ok = self.same_rows < rows or uncovered and ok and self.same_rows == rows
             verified = verified + 1 if ok else 0
             if verified >= 2:
                 return True
