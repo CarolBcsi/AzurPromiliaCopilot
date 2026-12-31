@@ -9,11 +9,14 @@ import math
 from functools import cache
 from typing import NamedTuple
 
+import cv2
+import numpy as np
+
 from tasks.kibo.keywords import KiboSource
 from tasks.kibo.keywords.pack import PACKS
 from tasks.kibo.target import camp_fights
 from tasks.map.resource.const import CAMERA_BACK
-from tasks.map.route.walk import STEEP, WATER
+from tasks.map.route.walk import LAND, ROAD, STEEP, WATER
 
 # Star-link locks and hits from this far as well as from close by (logs of December: 11 of 15 tries at 12 to 16 m had a
 # lock, 15 hits and 4 misses), and further out it is known to reach 25 m
@@ -135,6 +138,36 @@ def is_dry(walk, point):
     """
     i, j = walk.cell_of(*point)
     return walk.contains(i, j) and walk.classes[j, i] != WATER and not math.isinf(walk.cost[j, i])
+
+
+def dry_ground(walk, here, metres):
+    """
+    Args:
+        walk (WalkGrid):
+        here (tuple[float, float]): World (x, z)
+        metres (float): To look around
+
+    Returns:
+        tuple[float, float] | None: The nearest ground for one who swims, with ground on all sides of it. None if she
+            does not swim, or without any
+    """
+    i, j = walk.cell_of(*here)
+    if not walk.contains(i, j) or walk.classes[j, i] != WATER:
+        return None
+    size = int(metres // walk.cell)
+    left, top = max(i - size, 0), max(j - size, 0)
+    part = np.isin(walk.classes[top:j + size + 1, left:i + size + 1], (LAND, ROAD))
+    # A metre from the water, she stands there a moment longer
+    edge = max(int(math.ceil(1. / walk.cell)), 1)
+    part = cv2.erode(part.astype(np.uint8), np.ones((2 * edge + 1, 2 * edge + 1), np.uint8), borderValue=0)
+    rows, columns = np.nonzero(part)
+    if not len(rows):
+        return None
+    away = np.hypot(columns + left - i, rows + top - j)
+    nearest = int(away.argmin())
+    if away[nearest] * walk.cell > metres:
+        return None
+    return walk.centre(int(columns[nearest] + left), int(rows[nearest] + top))
 
 
 def is_step_free(walk, here, bearing):

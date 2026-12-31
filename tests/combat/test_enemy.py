@@ -9,9 +9,10 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.combat.enemy.asset import BATTLE_BANNER, ENEMY_POINTER
+from dev_tools.background_check import SCENES, full_screen
 from module.base.button import get_button
 from tasks.combat.enemy import (
-    POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner)
+    POINTER_AXES, POINTER_CENTRE, elite_bars, enemy_bars, enemy_pointers, fight_sign, is_battle_banner, red_bars)
 from tasks.combat.state import CombatState
 from tasks.map.world.world import World
 
@@ -100,6 +101,60 @@ class TestEnemyBars:
     def test_no_line(self, kwargs):
         # A plain one, a white scene right under the bar, and something short below it
         assert enemy_bars(self.drawn(500, **kwargs)) and not elite_bars(self.drawn(500, **kwargs))
+
+    @staticmethod
+    def large(x, y, w, red, line=True, between=40):
+        """In star-link mode as on 12-31 05:56 and 06:00: 14 px high, the line 17 px below with its two marks"""
+        img = np.full((760, 1700, 3), 40, dtype=np.uint8)
+        img[20 + y:34 + y, 200 + x:200 + x + red] = (225, 80, 80)
+        img[34 + y:51 + y, 200 + x:200 + x + w] = between
+        if line:
+            img[51 + y:56 + y, 200 + x:200 + x + w] = 220
+            for share in (.27, .71):
+                img[51 + y:56 + y, 185 + x + round(share * w):215 + x + round(share * w)] = 40
+        return img[20:740, 200:1480].copy()
+
+    @pytest.mark.parametrize('x, y, w, red, found', [
+        (500, 200, 400, 400, (500, 400)), (500, 200, 400, 100, (500, 400)),
+        # Above the picture but for some rows, out of it at the right, and below the cards at the left
+        (497, -8, 360, 360, (497, 360)), (885, 281, 408, 408, (885, 408)), (60, 200, 400, 400, (52, 408))])
+    def test_a_large_one_in_star_link_mode(self, x, y, w, red, found):
+        img = self.large(x, y, w, red)
+        (bar,) = elite_bars(img, star=True)
+        assert (bar.x, bar.w) == (pytest.approx(found[0], abs=3), pytest.approx(found[1], abs=6))
+        assert bar.y == max(y, 0) and elite_bars(img) == []
+
+    @pytest.mark.parametrize('name', SCENES)
+    def test_a_large_one_on_any_background(self, name):
+        """The game darkens what is round the bar by about a half"""
+        img, bar = full_screen(name).copy(), self.large(500, 200, 400, 150)
+        img[180:246, 490:910] //= 2
+        shown = bar.max(axis=2) > 40
+        img[shown] = bar[shown]
+        assert [(found.y, found.w) for found in elite_bars(img, star=True)] == [(200, pytest.approx(400, abs=10))]
+
+    @pytest.mark.parametrize('name', SCENES)
+    def test_any_red_one(self, name):
+        img = full_screen(name).copy()
+        assert red_bars(img) == []
+        # The ring at a low rate, and her own HP
+        for x1, y1, x2, y2 in ((630, 312, 670, 318), (500, 652, 800, 658)):
+            img[y1:y2, x1:x2] = 220, 50, 40
+        assert red_bars(img) == []
+        for x1, y1, x2, y2 in ((605, 280, 689, 282), (760, 131, 1021, 142), (1191, 200, 1280, 206)):
+            img[y1:y2, x1:x2] = 220, 50, 40
+        assert sorted((bar.x, bar.w) for bar in red_bars(img)) == [(605, 84), (760, 261), (1191, 89)]
+
+    def test_no_large_one(self):
+        for kwargs in ({'line': False}, {'between': 220}):
+            assert elite_bars(self.large(500, 200, 400, 400, **kwargs), star=True) == []
+        # A bright scene from the line on
+        img = self.large(500, 200, 400, 400)
+        img[236:300] = 230
+        assert elite_bars(img, star=True) == []
+
+    def test_small_ones_in_star_link_mode(self):
+        assert elite_bars(self.drawn(500, red=120), star=True) == [(500, 200, 230, 5)]
 
     @image('combat/enemy_mobs.webp')
     def test_mobs_are_no_elites(self, main: CombatState):

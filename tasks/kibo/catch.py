@@ -43,7 +43,7 @@ from module.device.control import TouchBuilder
 from module.exception import GameNotRunningError
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
-from tasks.combat.enemy import elite_bars, enemy_bars
+from tasks.combat.enemy import elite_bars, enemy_bars, enemy_pointers
 from tasks.kibo.box_full import KiboBoxFull, kibo_room_kept, kibo_room_special, last_room_text
 from tasks.kibo.card import CARDS, FAMILIES, family_cards
 from tasks.kibo.card_picture import card_kind, card_similarities, is_card_above, is_ordinary_card
@@ -228,6 +228,7 @@ ELITE_LOCKS = 5
 ELITE_BODY = .9
 ELITE_ON = 60
 ELITE_TURNS = (-120, -240, -350, 100, 210)
+ELITE_POINTER = 156
 # Seconds for a number of catches that shows and cannot be read yet: live 12-27 1/5 was drawn 0.77 s after the lock
 NUMBER_SECONDS = 1.2
 # Finger offsets tried for a release that throws at nothing, and the red X that shows while the button is held
@@ -2179,7 +2180,7 @@ class KiboCatchUI(UI):
         for step in range(steps):
             if step:
                 self.aim_screenshot()
-            bars = elite_bars(self.device.image)
+            bars = elite_bars(self.device.image, star=True)
             if not bars:
                 return False
             if special_fight_plates(self.device.image, bars):
@@ -2215,11 +2216,13 @@ class KiboCatchUI(UI):
         """
         if self.aim_elite(hold):
             return True
-        y = hold.offset[1]
-        for x in ELITE_TURNS:
+        (x, y), pointers = hold.offset, enemy_pointers(self.device.image)
+        # What fights her out of the picture has a pointer at the edge: first to that side
+        turns = [x + round(math.copysign(ELITE_POINTER, pointers[0][0] - CROSSHAIR[0]))] if pointers else []
+        for x in (*turns, *ELITE_TURNS):
             hold.move((x, y), wait=150)
             self.aim_screenshot()
-            if elite_bars(self.device.image):
+            if elite_bars(self.device.image, star=True):
                 return self.aim_elite(hold)
         logger.info('No elite in sight')
         return False
