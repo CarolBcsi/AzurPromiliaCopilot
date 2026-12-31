@@ -8,7 +8,7 @@ from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_BACK
+from assets.base.page.asset import LOADING_WORLD, MENU_BACK
 from assets.base.popup.asset import GET_REWARD
 from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 from assets.training.asset import TRAINING_CHECK
@@ -993,9 +993,15 @@ class KiboDuelUI(WorldInteract):
             in: DUEL_VICTORY or DUEL_DEFEAT
             out: page_main or page_training
         """
-        for _ in self.loop(timeout=60):
+        for state in self.loop(timeout=60):
+            # Loading the world after a victory can take over a minute. Extend the deadline only once.
+            if self.appear(LOADING_WORLD):
+                state.timeout.limit = 120
+                continue
             # A lesson goes back to 入门训练
             if self.is_in_main() or self.appear(TRAINING_CHECK):
+                if hasattr(self.device, 'stuck_record_clear'):
+                    self.device.stuck_record_clear()
                 return True
             if self.appear_then_click(DUEL_VICTORY_EXIT, interval=3):
                 continue
