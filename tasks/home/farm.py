@@ -288,7 +288,11 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         Turn a seed option on. Its label is a template of each server (the label's button is the switch, the JP
         label is longer and moves the farm switch right), the on state another one.
         """
-        if not self.ui_page_appear(page) or not self.appear(label):
+        for _ in self.loop(timeout=2):
+            # It fades in with the page
+            if self.ui_page_appear(page) and self.appear(label):
+                break
+        else:
             logger.warning(f'Seed option {label} not found')
             return
         if self.appear(on):

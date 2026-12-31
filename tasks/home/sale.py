@@ -368,7 +368,11 @@ class HomeSale(HomeUI):
 
     def sale_open(self):
         self.ui_ensure(page_home)
-        if not self.appear_then_click(HOME_GOTO_SALE, interval=2):
+        # The buttons of the hub fade in after the page is taken for arrived (12-31: one look, nothing sold that visit)
+        for _ in self.loop(timeout=3):
+            if self.appear_then_click(HOME_GOTO_SALE, interval=2):
+                break
+        else:
             logger.warning('货品出售 entry not found in the home hub')
             return False
         # The 财报 of the day slides in over the page a moment after it (12-21: the page was taken, the report came

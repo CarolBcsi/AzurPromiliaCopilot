@@ -122,6 +122,18 @@ class TestSaleCN:
         assert [str(b) for b in device.clicks] == ['HOME_GOTO_SALE', 'SALE_REPORT_CLOSE']
         assert device.state == 'page'
 
+    def test_hub_fades_in(self, clock):
+        """The page is taken for arrived while its buttons are half drawn (12-31): the entry is looked for a moment"""
+        device = SaleSim(clock)
+        hub = device.images['hub']
+        shown = [hub // 3, hub // 2, hub]
+        device.render = lambda: shown.pop(0) if shown and device.state == 'hub' else SaleSim.render(device)
+        device.screenshot()
+        main = Home(Config('template', task='Home'), device=device)
+        main.ui_ensure = lambda page: None
+        assert main.sale_open() is True
+        assert str(device.clicks[0]) == 'HOME_GOTO_SALE'
+
     @image('home/sale_empty.webp')
     def test_page(self, main: Home):
         assert main.is_in_sale() is True
