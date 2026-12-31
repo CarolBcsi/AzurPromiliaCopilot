@@ -890,20 +890,30 @@ class TestGuard:
         for seen.level in {*reads} - {''} - set(left):
             assert main.special_target() == ((640, 247), 'bar')
 
-    def test_a_misread_level_and_its_bar(self, main, seen):
-        """Lv.65 on all looks at the plate, Lv.55 over the bar: that of what she has just hit"""
-        main._rare_level, main._rare_reads, main._rare_awake = 65, {65: 2}, True
-        seen.bars, seen.level = [(600, 200, 80, 4)], 'Lv.55'
-        assert not main.signs(), 'nothing tells whose it is'
-        main._rare_hits, seen.star = 1, (800, 290)
-        assert not main.signs(), 'another one is locked on'
-        seen.star, seen.level = (652, 290), 'Lv.57'
-        assert not main.signs(), 'no misread digit'
-        seen.level = 'Lv.55'
-        assert main.signs()
-        # For the cards too, without the lock-on
-        seen.star = None
-        assert main.signs() and main.rare_bar()
+    @pytest.mark.parametrize('level, own', [
+        # 55 on its plate, and once 56: read there. キノカ of Lv.57 lives beside it (JP 12-31)
+        (55, True), (56, True), (57, False), (54, False), (53, False), (58, False), (65, False)])
+    def test_the_bar_of_a_neighbour_after_a_hit(self, main, seen, level, own):
+        """One digit off with the star of lock-on under it: no hit and no card goes by that bar"""
+        main._rare_level, main._rare_reads, main._rare_awake, main._rare_hits = 55, {55: 3, 56: 1}, True, 1
+        seen.bars, seen.star, seen.level = [(600, 200, 80, 4)], (652, 290), f'Lv.{level}'
+        assert bool(main.signs()) is own and (main.rare_bar() is not None) is own
+        assert main.special_target() == (((640, 247), 'bar') if own else None)
+        assert main._rare_reads == {55: 3, 56: 1}
+
+    def test_no_hit_after_the_bar_of_a_neighbour(self, main, seen):
+        """The hit was at Lv.57 beside its Lv.55: what lost HP there is not measured, only cards from then on"""
+        main._rare_level, main._rare_reads, main._special_at, hits = 55, {55: 3}, (0., 0.), []
+        main.rare_alone, main.is_field_locked_on, main.is_picture_late = lambda: True, lambda: True, lambda: False
+        main.rare_locked, main.kibo_lock_off = lambda: True, lambda: True
+
+        def hit(taps):
+            hits.append(taps)
+            seen.bars, seen.star, seen.level = [(600, 200, 80, 4)], (652, 290), 'Lv.57'
+
+        main.field_attack = hit
+        main.rare_weaken()
+        assert hits == [1] and main._rare_hits_over and not main._rare_share and 57 not in main._rare_reads
 
     def test_plain_on_two_frames(self, main, seen):
         """Its marker alone tells nothing about a tag"""
@@ -949,7 +959,9 @@ class TestGuard:
     def test_bar_after_a_hit_that_was_not_measured(self, main, seen, monkeypatch):
         """An effect hides its HP, its name is gone: cards fly at its bar all the same"""
         main._rare_level, seen.level = 55, 'Lv.55'
-        main.rare_alone, main.is_field_locked_on, main.is_picture_late = lambda: True, lambda: True, lambda: False
+        alone = iter([True, False])
+        main.rare_alone, main.is_field_locked_on = lambda: next(alone), lambda: True
+        main.is_picture_late = lambda: False
         main.field_attack, main.rare_settled = lambda taps: None, lambda seconds: 0.
         main.rare_locked, main.kibo_lock_off = lambda: True, lambda: True
         main.rare_weaken()
@@ -1376,18 +1388,16 @@ class TestWeaken:
                 main.rare_weaken()
         assert main.taps == 1 and main.hp == pytest.approx(.76)
 
-    def test_hits_that_do_not_show(self, clock, monkeypatch):
-        """JP 12-31 09:19: two of them went to another kibo, and the lock stayed on that for six minutes"""
+    def test_a_hit_that_does_not_show(self, clock, monkeypatch):
+        """JP 12-31 09:19: two went to another kibo, and the lock stayed on that for six minutes. Now one at most"""
         monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
         main = Hitter(Config('template'), ())
         main.tick, main.rare_bar, main._special_at = lambda: clock.tick(.1), lambda: None, (0., 0.)
         main.goto = lambda *args: None
-        for _ in range(3):
-            if not main._rare_hits_over:
-                main.rare_weaken()
-        assert main.taps == special_catch.RARE_MISSES and main._rare_hits_over
-        # Before each hit and after it. It still has its name, no card needs another sign
-        assert main.locks_off == 2 * main.taps and not main._rare_awake
+        main.rare_weaken()
+        assert main.taps == 1 and main._rare_hits_over
+        # Before the hit and after it. It still has its name, no card needs another sign
+        assert main.locks_off == 2 and not main._rare_awake
 
     def test_no_hit_by_a_late_picture(self, clock, monkeypatch):
         monkeypatch.setattr(special_catch, 'bar_share', lambda image, bar: bar)
