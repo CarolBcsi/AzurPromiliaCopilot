@@ -28,38 +28,76 @@ OCR_MONUMENT_PROGRESS = behind_goal(Ocr((18, 248, 260, 276), name='OCR_MONUMENT_
 START = variants('开启玩法')
 PUSH = ('推动',)
 PRESS = ('按压',)
-# From how far a tablet and a pillar show their row, with the error of a fix
-TABLET_REACH, PILLAR_REACH = 2.8, 3.2
-# Two objects of different kinds this near to each other in distance could be in either order
-SAME_DISTANCE = .15
+# From how far a tablet and a pillar can show their row, with the error of a fix: on CN pillars had it at 3.87 (10173)
+# and 3.61 (10182), tablets at 2.05 (20387). And from how far they are sure to
+TABLET_REACH, PILLAR_REACH = 2.8, 4.
+TABLET_SURE, PILLAR_SURE = 2., 2.8
+# The game draws a thin white line around the object the first row belongs to. px
+OUTLINE_WHITE = 225
+OUTLINE_AREA = (200, 120, 1190, 600)
+# What else has thin white lines there: the rows, the team, the goals, the rings of the two skills
+OUTLINE_HUD = ((728, 190, 1000, 408), (1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447),
+               (855, 538, 947, 630))
+OUTLINE_LEAST = 80
 
 
-def which_actions(here, tablets, pillars, count):
+def which_actions(here, tablets, pillars, count, outlined=None):
     """
-    JP writes 押す on tablets and pillars alike. The column lists the nearest object first (CN, all rows of both kinds
-    of 12-12 to 12-15 whose places are known), and one that is out of reach is not in it.
+    JP writes 押す on tablets and pillars alike. Which rows are there follows from the places, their order does not: the
+    pillar was first on CN with the tablet nearer (10166, 10173, 20387) and the tablet on 10182, and on 10215 (JP 12-31
+    20:45) the row of a pillar that was pressed came back behind that of the tablet. The outline tells the first one.
 
     Args:
         here (tuple[float, float]): Of the character
         tablets (list): Where they stand now
         pillars (list):
         count (int): Rows on the screen
+        outlined (str): outlined_object() of the screen
 
     Returns:
-        list[str | None]: The CN word of each row from the top, None for all if the places do not tell
+        list[str | None]: The CN word of each row from the top, None where nobody can tell
     """
-    objects = sorted([(math.dist(here, p[:2]), PUSH[0]) for p in tablets]
-                     + [(math.dist(here, p[:2]), PRESS[0]) for p in pillars])
-    objects = [(d, word) for d, word in objects if d <= (TABLET_REACH if word == PUSH[0] else PILLAR_REACH)]
-    unknown = [None] * count
-    if len(objects) < count:
-        return unknown
-    # 20385 between both: .40 (CN 12-15 21:10) and .21 (JP 12-31 19:32) apart, the pillar nearer and its row first.
-    # Every kind in front of the last row has to stay there, and the first one that shows no row behind it
-    for (a, first), (b, second) in zip(objects[:count], objects[1:]):
-        if first != second and b - a < SAME_DISTANCE:
-            return unknown
-    return [word for _, word in objects[:count]]
+    tablet, pillar = PUSH[0], PRESS[0]
+    near = {tablet: sum(math.dist(here, p[:2]) <= TABLET_REACH for p in tablets),
+            pillar: sum(math.dist(here, p[:2]) <= PILLAR_REACH for p in pillars)}
+    if sum(near.values()) < count:
+        return [None] * count
+    if not all(near.values()):
+        return [max(near, key=near.get)] * count
+    first = outlined
+    if first is None and count == 1:
+        sure = {tablet: any(math.dist(here, p[:2]) <= TABLET_SURE for p in tablets),
+                pillar: any(math.dist(here, p[:2]) <= PILLAR_SURE for p in pillars)}
+        first = next((word for word in sure if sure[word] and sum(sure.values()) == 1), None)
+    if first is None:
+        return [None] * count
+    # Behind it there can only be the other kind if this was the one of its own
+    other = pillar if first == tablet else tablet
+    return [first] + [other if near[first] == 1 else None] * (count - 1)
+
+
+def outlined_object(image):
+    """
+    Args:
+        image: Screenshot, RGB
+
+    Returns:
+        str | None: The CN word of the object with the outline of the first row: a tablet is a box as high as she is,
+            with two upright sides, a pillar is flat and wide. None if there is none, or it is neither
+    """
+    x1, y1, x2, y2 = OUTLINE_AREA
+    white = (image[y1:y2, x1:x2].min(axis=2) >= OUTLINE_WHITE).astype(np.uint8)
+    solid = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    white[cv2.dilate(solid, np.ones((7, 7), np.uint8)) > 0] = 0
+    for left, top, right, bottom in OUTLINE_HUD:
+        white[max(top - y1, 0):bottom - y1, max(left - x1, 0):right - x1] = 0
+    parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
+    sizes = [(wide, high) for _, _, wide, high, _ in parts.tolist() if max(wide, high) >= OUTLINE_LEAST]
+    if any(high >= 100 and wide <= .35 * high for wide, high in sizes):
+        return PUSH[0]
+    if sizes and all(wide > .5 * high for wide, high in sizes):
+        return PRESS[0]
+    return None
 
 
 def pillar_up(image):
@@ -344,8 +382,9 @@ class MonumentSquare:
         fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
         if fix.position is None or not fix.local or fix.plane != self.spec.plane:
             return [None] * count
-        words = which_actions(fix.position, self.tablets, self.pillars, count)
-        logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}')
+        outlined = outlined_object(self.ui.device.image)
+        words = which_actions(fix.position, self.tablets, self.pillars, count, outlined)
+        logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}, the outline is on {outlined}')
         return words
 
     def _start_taken(self):
@@ -1130,7 +1169,8 @@ class MonumentSquare:
                     self._walk(via, threshold=.5)
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
-            return FAILED
+            # 20385 JP 12-31 20:09: solved at the visit before, no start any more, and its chest still stood there
+            return self._reward() if game_lang() == 'jp' and not self.WITHIN else FAILED
         for attempt in range(2):
             self.ui._mg_settle(0.8)
             if not self.ui.is_in_main():

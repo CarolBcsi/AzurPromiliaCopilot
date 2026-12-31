@@ -1,6 +1,7 @@
 """The solvers know the CN words of the interact column alone, a JP row reaches them as one of these."""
 import math
 
+import cv2
 import numpy as np
 import pytest
 
@@ -65,19 +66,55 @@ def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
     assert [r.ocr_text for r in reader.detect_and_ocr(IMAGE)] == ['推动', '按压']
 
 
-@pytest.mark.parametrize('here, count, words', [
-    ((0., 0.), 1, ['推动']), ((0., 0.), 2, ['推动', '按压']),
-    # Beside the pillar, the tablet out of reach
-    ((0., 4.2), 1, ['按压']),
-    # As near to one as to the other
-    ((0., 2.0), 1, [None]), ((0., 2.05), 2, [None, None]),
-    # 20385 on 12-31, .2 m nearer to the pillar
-    ((0., 2.1), 2, ['按压', '推动']),
+T, P = '推动', '按压'
+
+
+@pytest.mark.parametrize('here, count, outlined, words', [
+    # One tablet at (0, 1) and one pillar at (0, 4.5). Only one kind near enough: no outline is needed
+    ((0., 0.), 1, None, [T]), ((0., 5.), 1, None, [P]),
+    # Both near: the outline tells the first row, the other one follows
+    ((0., 1.5), 2, P, [P, T]), ((0., 1.5), 2, T, [T, P]), ((0., 1.5), 2, None, [None, None]),
+    # One row: the outline, else the one that is sure to have a row
+    ((0., 1.5), 1, P, [P]), ((0., 1.5), 1, None, [T]), ((0., 3.), 1, None, [None]), ((0., 3.4), 1, None, [P]),
     # More rows than there are objects
-    ((0., -1.5), 2, [None, None]), ((0., 9.), 1, [None]),
+    ((0., 1.5), 3, T, [None] * 3), ((0., 9.), 1, P, [None]),
 ])
-def test_the_nearest_object_has_the_first_row(here, count, words):
-    assert monument.which_actions(here, [(0., 1., 0.)], [(0., 3., 0.)], count) == words
+def test_which_rows_a_tablet_and_a_pillar_have(here, count, outlined, words):
+    assert monument.which_actions(here, [(0., 1., 0.)], [(0., 4.5, 0.)], count, outlined) == words
+
+
+def test_the_row_behind_the_first_of_two_pillars():
+    near = (0., 0.), [(0., 1.5, 0.)], [(1.5, 0., 0.), (0., -1.5, 0.)]
+    assert monument.which_actions(*near, 2, T) == [T, P]
+    assert monument.which_actions(*near, 3, T) == [T, P, P]
+    # The second one can be the other pillar as well as the tablet
+    assert monument.which_actions(*near, 2, P) == [P, None]
+
+
+def _drawn(*lines):
+    image = np.full((720, 1280, 3), 70, np.uint8)
+    for line in lines:
+        cv2.polylines(image, [np.array(line, np.int32)], False, (255, 255, 255), 3)
+    # The rows and the ring of a skill are always there
+    image[322:358, 733:930] = image[372:407, 733:930] = 240
+    cv2.circle(image, (970, 400), 38, (255, 255, 255), 5)
+    cv2.circle(image, (901, 583), 38, (255, 255, 255), 5)
+    return image
+
+
+# As on the screen at 10215 JP 12-31 20:45, 1.6 m before the tablet with the raised pillar on the right
+TABLET = [(560, 217), (522, 254), (527, 438), (556, 465)], [(745, 217), (778, 254), (771, 436), (742, 468)]
+PILLAR = [(780, 455), (836, 458), (862, 418), (1060, 430), (1200, 520), (1280, 610)],
+
+
+def test_the_outline_of_the_object_of_the_first_row():
+    assert monument.outlined_object(_drawn(*TABLET)) == T
+    assert monument.outlined_object(_drawn(*PILLAR)) == P
+    assert monument.outlined_object(_drawn()) is None
+    # A white wall is no line
+    image = _drawn()
+    image[150:500, 300:420] = 255
+    assert monument.outlined_object(image) is None
 
 
 def test_no_board_answers_a_reader_after_its_round(monkeypatch):
