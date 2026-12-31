@@ -126,6 +126,11 @@ HomeTech:
       dt: input
       hide: true
       value: ""
+    # Game day and the visits of it that left a node behind, '2026-12-31 2'
+    Missed:
+      dt: input
+      hide: true
+      value: ""
 
 HomeTotem:
   args:
