@@ -27,6 +27,37 @@ OCR_MONUMENT_PROGRESS = behind_goal(Ocr((18, 248, 260, 276), name='OCR_MONUMENT_
 START = variants('开启玩法')
 PUSH = ('推动',)
 PRESS = ('按压',)
+# From how far a tablet and a pillar show their row, with the error of a fix
+TABLET_REACH, PILLAR_REACH = 2.8, 3.2
+# Two objects of different kinds this near to each other in distance could be in either order
+SAME_DISTANCE = .35
+
+
+def which_actions(here, tablets, pillars, count):
+    """
+    JP writes 押す on tablets and pillars alike. The column lists the nearest object first (CN, all rows of both kinds
+    of 12-12 to 12-15 whose places are known), and one that is out of reach is not in it.
+
+    Args:
+        here (tuple[float, float]): Of the character
+        tablets (list): Where they stand now
+        pillars (list):
+        count (int): Rows on the screen
+
+    Returns:
+        list[str | None]: The CN word of each row from the top, None for all if the places do not tell
+    """
+    objects = sorted([(math.dist(here, p[:2]), PUSH[0]) for p in tablets]
+                     + [(math.dist(here, p[:2]), PRESS[0]) for p in pillars])
+    objects = [(d, word) for d, word in objects if d <= (TABLET_REACH if word == PUSH[0] else PILLAR_REACH)]
+    unknown = [None] * count
+    if len(objects) < count:
+        return unknown
+    # Every kind in front of the last row has to stay there, and the first one that shows no row behind it
+    for (a, first), (b, second) in zip(objects[:count], objects[1:]):
+        if first != second and b - a < SAME_DISTANCE:
+            return unknown
+    return [word for _, word in objects[:count]]
 
 
 def pillar_up(image):
@@ -305,6 +336,15 @@ class MonumentSquare:
         self.solved = 0
         # The fixed enemy group by the board was beaten in this run.
         self.quiet = False
+
+    def _which_actions(self, count):
+        """The words of `count` rows 押す, action_rows.ActionRows.push_or_press"""
+        fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+        if fix.position is None or not fix.local or fix.plane != self.spec.plane:
+            return [None] * count
+        words = which_actions(fix.position, self.tablets, self.pillars, count)
+        logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}')
+        return words
 
     def _start_taken(self):
         """If the board runs after the press on 开启玩法: its goals are up, within an altar the row is gone"""
@@ -1051,6 +1091,15 @@ class MonumentSquare:
         return FAILED
 
     def run(self, plan):
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        OCR_MG_INTERACT.push_or_press = self._which_actions
+        try:
+            return self._run(plan)
+        finally:
+            OCR_MG_INTERACT.push_or_press = None
+
+    def _run(self, plan):
         self.ui._mg_dismount()
         # The 'root' marker is often just a floor tile. The game offers 开启玩法 at the
         # tablets themselves. Activate before approaching any of the pillar controls.

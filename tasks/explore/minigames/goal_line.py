@@ -10,6 +10,8 @@ from module.base.lang import game_lang, on_lang_change
 
 # Words of the objectives (words.json by title), CN and JP
 GOALS = {
+    'altar_organ_01': ('击败守卫怪物修复石柱', '守衛モンスターを倒して石柱を修復する'),
+    'altar_organ_04': ('完成巡灵踏板修复石柱', '巡霊プレートの仕掛けを解いて石柱を修復する'),
     'altar_organ_05': ('完成遗碑方阵修复石柱', '石陣ギミックを完了して石柱を修復する'),
     'clean_monster': ('清除凶兽波次', '凶獣のウェーブをクリア'),
     'notice_umi_lookingfor': ('找找乌咪藏在哪？', 'ウミィを探してみよう！'),

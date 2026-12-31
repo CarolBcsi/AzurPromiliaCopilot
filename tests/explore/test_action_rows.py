@@ -1,0 +1,97 @@
+"""The solvers know the CN words of the interact column alone, a JP row reaches them as one of these."""
+import math
+
+import numpy as np
+import pytest
+
+from module.base.lang import game_lang, set_game_lang
+from module.ocr.ocr import BoxedResult, Ocr
+from tasks.explore.minigames import altar, monument
+from tasks.explore.minigames.action_rows import ActionRows
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+IMAGE = np.zeros((720, 1280, 3), np.uint8)
+
+
+@pytest.fixture
+def jp():
+    before = game_lang()
+    set_game_lang('jp')
+    yield
+    set_game_lang(before)
+
+
+def _screen(monkeypatch, *rows):
+    rows = [BoxedResult(box, text, .97) for text, box in rows]
+    monkeypatch.setattr(Ocr, 'detect_and_ocr', lambda self, image, direct_ocr=False: rows)
+    return rows
+
+
+@pytest.mark.parametrize('text, right, word, center', [
+    ('開く', 829, '开启', 808), ('調べる', 845, '调查', 808), ('話しかける', 877, '对话', 808),
+    ('修復する', 861, '修复', 808), ('コンテンツ解放', 908, '开启玩法', 824),
+    ('ソザンカのはしごを撤去', 970, '拆除祖赞卡之梯', 848),
+])
+def test_a_jp_row_is_the_cn_word_at_the_cn_place(monkeypatch, jp, text, right, word, center):
+    _screen(monkeypatch, (text, (788, 352, right, 377)))
+    row, = OCR_MG_INTERACT.detect_and_ocr(IMAGE)
+    assert row.ocr_text == word and row.score == .97
+    assert row.center == pytest.approx((center, 364), abs=2)
+
+
+def test_what_is_no_action_stays_as_read_and_cn_is_untouched(monkeypatch, jp):
+    rows = _screen(monkeypatch, ('挑戦開始', (776, 350, 880, 378)), ('1141m', (930, 210, 980, 230)),
+                   ('押す', (776, 400, 840, 428)))
+    assert [r.ocr_text for r in OCR_MG_INTERACT.detect_and_ocr(IMAGE)] == ['挑戦開始', '1141m', '押す']
+    set_game_lang('cn')
+    assert OCR_MG_INTERACT.detect_and_ocr(IMAGE) is rows
+
+
+def test_the_board_tells_the_rows_that_read_the_same(monkeypatch, jp):
+    reader = ActionRows((730, 190, 995, 545))
+    reader.push_or_press = lambda count: ['按压', '推动'][:count]
+    # OCR does not give the rows from the top at all times
+    _screen(monkeypatch, ('押す', (776, 400, 840, 428)), ('押す', (776, 350, 840, 378)))
+    assert [r.ocr_text for r in reader.detect_and_ocr(IMAGE)] == ['推动', '按压']
+
+
+@pytest.mark.parametrize('here, count, words', [
+    ((0., 0.), 1, ['推动']), ((0., 0.), 2, ['推动', '按压']),
+    # Beside the pillar, the tablet out of reach
+    ((0., 4.2), 1, ['按压']),
+    # As near to one as to the other
+    ((0., 2.0), 1, [None]), ((0., 2.0), 2, [None, None]),
+    # More rows than there are objects
+    ((0., -1.5), 2, [None, None]), ((0., 9.), 1, [None]),
+])
+def test_the_nearest_object_has_the_first_row(here, count, words):
+    assert monument.which_actions(here, [(0., 1., 0.)], [(0., 3., 0.)], count) == words
+
+
+def test_no_board_answers_a_reader_after_its_round(monkeypatch):
+    class Ui:
+        def _mg_dismount(self):
+            assert OCR_MG_INTERACT.push_or_press is not None
+            raise RuntimeError
+
+    with pytest.raises(RuntimeError):
+        monument.MonumentSquare(Ui(), minigame_spec(20385)).run([])
+    assert OCR_MG_INTERACT.push_or_press is None
+
+
+def test_the_goals_of_an_altar_are_longer_on_jp(jp):
+    spec = minigame_spec(10199)
+    goals = altar.repair_goals(spec)
+
+    def row(text, center):
+        x, y = center
+        return BoxedResult((x - 20, y - 8, x + 20, y + 8), text, .97)
+
+    rows = [row('巡霊プレートの仕掛けを解いて石柱を修復する1/1', (175, 260)),
+            row('守衛モンスターを倒して石柱を修復する0/1', (170, 286)), row('石柱の修復0/1', (81, 313))]
+    assert altar.repair_progress(rows, goals) == (1, frozenset({0}))
+    x1, _, x2, _ = altar.OCR_ALTAR_ROWS.area
+    assert x1 == 15 and 340 <= x2 <= 360
+    assert altar._fraction_covered([row('石柱の修復', (81, 313))])
+    assert math.dist(altar.OCR_ALTAR_GUARD.area[:2], (291, 280)) < 8

@@ -28,6 +28,7 @@ from tasks.explore.minigames.data import (
     solve_t09_pillar_toggles,
     solve_t13_monument_square,
 )
+from tasks.explore.minigames.goal_line import behind_goal, goal_shift
 from tasks.explore.minigames.solvers_extra import (
     T14_PILLAR_HAMILTONIAN,
     T14_PILLAR_HAMILTONIAN_4,
@@ -46,11 +47,11 @@ class GuardFraction(Ocr):
 
 
 OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
-# PL10200: the three CN counters are centred at y=260, 286, 313.
+# PL10200: the three counters are centred at y=260, 286, 313. altar_organ_04 has the longest words on JP.
 # Exclude the overlapping world distance at y=340 and restart row at 356.
-OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
+OCR_ALTAR_ROWS = behind_goal(Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS'), 'altar_organ_04', line=True)
 OCR_ALTAR_DISTANCE = Ocr((919, 194, 1058, 262), name='OCR_ALTAR_DISTANCE')
-OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
+OCR_ALTAR_GUARD = behind_goal(GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD'), 'altar_organ_01')
 # 21:02:22 (mg-altar7) PL12063: after all nine pads the child pillar offered 修复图腾 and the counter stayed
 # 0/1 until it is pressed; the exact list missed it and the visit gave the challenge up.
 REPAIR = ('修复', '修复石柱', '修复图腾')
@@ -263,11 +264,12 @@ def _covered_guard_progress(image, rows, goals):
     if goals != (OBJECTIVES['altar_organ_04'], guard, OBJECTIVES['altar_organ_num']):
         return None
     band = [r for r in rows if abs(r.center[1] - 286) <= 8]
-    if len(band) != 1 or not 108 <= band[0].center[0] <= 136:
+    # The words with the first digit behind them
+    if len(band) != 1 or not 108 <= band[0].center[0] - goal_shift('altar_organ_01') / 2 <= 136:
         return None
-    if ''.join(band[0].ocr_text.split()) not in (guard + '0', guard + '0!'):
+    if ''.join(band[0].ocr_text.split()) not in {word + end for word in variants(guard) for end in ('0', '0!')}:
         return None
-    fraction = ''.join(OCR_ALTAR_GUARD_CN.ocr_single_line(image).split())
+    fraction = ''.join(OCR_ALTAR_GUARD.ocr_single_line(image).split())
     if fraction != '0/1':
         return None
     corrected = copy(band[0])
@@ -276,16 +278,16 @@ def _covered_guard_progress(image, rows, goals):
 
 
 def _count(ui, wait=3.0, *, goals=(), completed=None):
-    cn_goals = len(goals) == 3 and all(goals)
-    individual = cn_goals and len(set(goals)) == 3
-    split = cn_goals and goals == (
+    known_goals = len(goals) == 3 and all(goals)
+    individual = known_goals and len(set(goals)) == 3
+    split = known_goals and goals == (
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
-    reader = OCR_ALTAR_ROWS_CN if individual else OCR_ALTAR_GOALS
+    reader = OCR_ALTAR_ROWS if individual else OCR_ALTAR_GOALS
     previous = None
     covered = 0
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if cn_goals else 0)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if known_goals else 0)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
@@ -303,7 +305,7 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
         now = repair_progress(rows, goals)
         if individual and now is None:
             now = _covered_guard_progress(ui.device.image, rows, goals)
-        if now is None and cn_goals and _fraction_covered(rows):
+        if now is None and known_goals and _fraction_covered(rows):
             # 14:30 / 14:33 (wave 11): the tracked quest's star and distance (1141m, 117m) sat on the
             # fractions of the guard and 列序 rows on every frame (10200, 12062). The marker follows the
             # camera; turn it away once and read again.
@@ -322,7 +324,7 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
 
 def _fraction_covered(rows):
     """A goal title read with nothing after it: its fraction is hidden."""
-    titles = set(OBJECTIVES.values())
+    titles = {word for title in OBJECTIVES.values() for word in variants(title)}
     return any(re.sub(r'\s', '', r.ocr_text or '') in titles for r in rows)
 
 

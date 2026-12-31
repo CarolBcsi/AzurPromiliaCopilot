@@ -55,6 +55,7 @@ from tasks.explore.collectibles import (
     WorldCollectibles,
     is_scenic_camera_shutter,
 )
+from tasks.explore.minigames.action_rows import ActionRows
 from tasks.explore.minigames.data import (
     MinigameSpec,
     minigame_spec,
@@ -79,7 +80,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 MORE_STARS = 'more_stars'
 
 # Live-calibrated 1280x720 right-side world interact row (excludes right-edge Lv badges & skill cluster at x>=1000)
-OCR_MG_INTERACT = Ocr((730, 190, 995, 545), name='OCR_MG_INTERACT')
+OCR_MG_INTERACT = ActionRows((730, 190, 995, 545), name='OCR_MG_INTERACT')
 OCR_MG_TOP_LEFT_GOAL = Ocr((18, 116, 280, 182), name='OCR_MG_TOP_LEFT_GOAL')
 OCR_MG_SCORE = Ocr((1140, 82, 1265, 136), name='OCR_MG_SCORE')
 # Compact confirm/join dialog window (replaces abused full-screen OCR_MG_FULL)
