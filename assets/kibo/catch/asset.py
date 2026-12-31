@@ -153,7 +153,9 @@ STARLINK_EXIT = Asset(
         ),
     )
 )
-# The StarLink banner of a catch (星结成功！), on the world HUD or in star-link mode. A species caught before has no showcase after it
+# The StarLink banner of a catch (星结成功！), on the world HUD or in star-link mode. A species caught before has no showcase after it.
+# The word is see-through and moves: frames 2 and 3 had 0.67 to 1.0 on the 10 pictures of it, 5 of them below 0.8 (a
+# special one on 12-31 at 0.71), and 0.53 at most on 1,712 frames of two catches, below 0.6 on 16,500 others
 STARLINK_SUCCESS = Asset(
     path=_path_, name='STARLINK_SUCCESS',
     search=(0, 40, 1280, 620),
@@ -165,11 +167,11 @@ STARLINK_SUCCESS = Asset(
             # source='~starlink_success.webp'
         ),
         Template(
-            frame=2, area=(500, 190, 700, 234), color=(102, 167, 158)
+            frame=2, area=(500, 190, 700, 234), color=(102, 167, 158), similarity=0.62
             # source='~kf_starlink_in.webp'
         ),
         Template(
-            frame=3, area=(506, 195, 706, 239), color=(137, 184, 215)
+            frame=3, area=(506, 195, 706, 239), color=(137, 184, 215), similarity=0.62
             # source='~00489_103936_catch.webp'
         ),
         Template(

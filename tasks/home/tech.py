@@ -214,7 +214,28 @@ class HomeTech(HomeUI):
             if timer.reached():
                 break
         self.tech_panel_close()
+        if learnt:
+            self.tech_learnt_close()
         return learnt
+
+    def tech_learnt_close(self):
+        """
+        习得成功 comes over the tree within a second after a node was learnt. Nobody closed it until 12-31: the next
+        tree "did not show", the points read as nothing, and a day ended with one node learnt of the four chosen.
+
+        Pages:
+            in: page_home_tech_tree, or 习得成功 over it
+            out: page_home_tech_tree
+        """
+        calm = Timer(1.5, count=3).start()
+        for _ in self.loop(timeout=12):
+            if self.ui_page_appear(page_home_tech_tree):
+                if calm.reached():
+                    return
+                continue
+            calm.reset()
+            self.handle_learnt_page()
+        logger.warning('The tree did not come back after a node was learnt')
 
     def tech_panel_close(self):
         """

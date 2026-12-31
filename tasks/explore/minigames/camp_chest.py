@@ -19,6 +19,40 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 
+def _chain_colour(box, x, y):
+    """
+    The deep gold of the chains, which stays the same by day, at night and in a cave; the test for bright links below
+    missed all 41 pictures of a sealed chest (12-31: 15 at night, 25 on grass by day, one in a cave; none of 64 other
+    chests passes here). Three things tell the gold from scenery and lettering:
+
+    - its hue: lamps, wood and autumn leaves are redder (their share was .2 and more, chains .19 at most)
+    - thin links, no solid area: ripe wheat and a yellow saddle keep .45 and more after an opening
+    - it lies round the chest, on both sides and not all above it, and leaves most of the view free (.12 of it at
+      most were gold): yellow quest text is above or on one side, a tree in autumn fills the view
+
+    Args:
+        box: Crop around the chest icon
+        x, y: The icon in the crop
+    """
+    h, s, v = cv2.split(cv2.cvtColor(np.ascontiguousarray(box), cv2.COLOR_RGB2HSV))
+    warm = (s >= 190) & (v >= 150) & (h >= 14) & (h <= 28)
+    count = np.count_nonzero(warm)
+    if count < 400:
+        return False
+    gold = warm & (h >= 19) & (h <= 25)
+    if (not 400 <= np.count_nonzero(gold) <= .15 * gold.size or np.count_nonzero(gold & (v >= 225)) < 20
+            or np.count_nonzero(gold[:max(y - 60, 0)]) > .4 * np.count_nonzero(gold)
+            or np.count_nonzero(warm & (h < 19)) >= .2 * count):
+        return False
+    columns = np.count_nonzero(gold, axis=0)
+    if (min(columns[:x].sum(), columns[x:].sum()) < 20
+            or np.count_nonzero(np.add.reduceat(columns, range(0, len(columns), 40)) >= 8) < 6):
+        return False
+    flat = ((h >= 18) & (h <= 26) & (s >= 170) & (v >= 170)).astype(np.uint8)
+    solid = cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    return bool(np.count_nonzero(solid) < .45 * np.count_nonzero(flat))
+
+
 def linked_lid(image, icon):
     """A ring of hollow gold links can surround a chest that is still sealed."""
     if (getattr(image, 'shape', ()) != (720, 1280, 3) or icon.distance not in (1, 2) or icon.side):
@@ -26,7 +60,10 @@ def linked_lid(image, icon):
     x, y = map(round, icon.point)
     if not (180 <= x <= 1070 and 150 <= y <= 590):
         return False
-    box = image[max(50, y-170):min(640, y+170), max(120, x-285):min(1110, x+285)]
+    left, top = max(120, x-285), max(50, y-170)
+    box = image[top:min(640, y+170), left:min(1110, x+285)]
+    if _chain_colour(box, x - left, y - top):
+        return True
     r, g, b = cv2.split(box.astype(np.int16))
     gold = ((r > 235) & (g > 175) & (g < 241) & (r - g >= 15) & (r - g <= 78) & (g - b >= 54)).astype(np.uint8)
     if cv2.countNonZero(gold) < 6000:

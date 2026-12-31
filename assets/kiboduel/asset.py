@@ -356,7 +356,7 @@ DUEL_MAP_CHECK = Asset(
     match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(41, 24, 162, 50), color=(97, 130, 139)
+            area=(41, 24, 162, 50), color=(97, 130, 139), match=Template.match_template_luma_glyph
             # source='~c03_map.webp'
         ),
         Template(
