@@ -61,6 +61,8 @@ class SeedCounter(DigitCounter):
 
 
 OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
+# JP: 光球の収集数 is longer than the text on CN, 0 / 13 begins at x 134 (20042, 12-31)
+OCR_SEEDS_JP = SeedCounter((126, 247, 198, 275), name='OCR_T02_SEEDS')
 OCR_SHORT_SEEDS = Ocr((0, 0, 240, 100), name='OCR_T02_SHORT_SEEDS')
 OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
 # Returns to a seed the counter did not take, on the ground, while the clock allows
@@ -73,7 +75,8 @@ def _active(ui):
 
 
 def _score(ui, total):
-    current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
+    counter = OCR_SEEDS_JP if game_lang() == 'jp' else OCR_SEEDS
+    current, _, required = counter.ocr_single_line(ui.device.image)
     if required == total and 0 <= current <= total:
         return current
     if current == 0 and required == 81 and total == 8 and game_lang() == 'cn':
