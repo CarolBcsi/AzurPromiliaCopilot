@@ -5,8 +5,10 @@ import cv2
 import numpy as np
 import pytest
 
+from module.base.lang import set_game_lang
 from tasks.explore.minigames import race_digits, race_look
 from tasks.explore.minigames.race_digits import SeedCount
+from tests.jp_util import jp  # noqa: F401
 
 WHITE, GREEN = (245, 245, 245), (90, 215, 165)
 
@@ -87,6 +89,14 @@ def test_the_counter_is_known_again_after_two_readings():
     assert all(counter.read(count_shown(3, seed), 9.) == 3 for seed in range(3, 9))
     assert all(counter.read(count_shown(n, 9), 9.) is None for n in (0, 1, 2, 4, 5, 6, 7, 8, 9, 13))
     assert counter.read(None, 9.) is None
+
+
+def test_the_counter_on_jp(jp):  # noqa: F811
+    # 光球の収集数 is a letter longer, and in its letters 3 and 8 are alike by .89 (20042 12-31: 8 was read as 3)
+    counter = SeedCount()
+    assert counter.AREA == (124, 247, 191, 275) and counter.ALIKE == .93
+    set_game_lang('cn')
+    assert counter.AREA == (108, 247, 175, 275) and counter.ALIKE == race_digits.KnownNumber.ALIKE
 
 
 def test_a_number_read_two_ways_is_not_known():

@@ -32,6 +32,7 @@ from tasks.base.popup import (
 )
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.drawer import note_stars
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.control.control import MountMotion
 from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
 from tasks.map.resource.resource import angle_diff, bearing
@@ -60,9 +61,7 @@ class SeedCounter(DigitCounter):
         return super().format_result(result)
 
 
-OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
-# JP: 光球の収集数 is longer than the text on CN, 0 / 13 begins at x 134 (20042, 12-31)
-OCR_SEEDS_JP = SeedCounter((126, 247, 198, 275), name='OCR_T02_SEEDS')
+OCR_SEEDS = behind_goal(SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS'), 'qq_speed_circle_num')
 OCR_SHORT_SEEDS = Ocr((0, 0, 240, 100), name='OCR_T02_SHORT_SEEDS')
 OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
 # Returns to a seed the counter did not take, on the ground, while the clock allows
@@ -75,8 +74,7 @@ def _active(ui):
 
 
 def _score(ui, total):
-    counter = OCR_SEEDS_JP if game_lang() == 'jp' else OCR_SEEDS
-    current, _, required = counter.ocr_single_line(ui.device.image)
+    current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
     if required == total and 0 <= current <= total:
         return current
     if current == 0 and required == 81 and total == 8 and game_lang() == 'cn':

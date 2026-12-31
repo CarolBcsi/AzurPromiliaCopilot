@@ -17,6 +17,8 @@ import numpy as np
 from alasio.base.image.imfile import crop
 
 from module.base.imread import imread
+from module.base.lang import game_lang
+from tasks.explore.minigames.goal_line import goal_shift
 from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
 
 DIGITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../assets/explore/race/digits/range.webp')
@@ -217,9 +219,20 @@ class SeedCount(KnownNumber):
     How many seeds are taken. Of 150 pictures of 12-24 and 12-25 two with the same number are alike by .85 and more in
     95 of 100 pairs, two with different ones by .74 at most.
     """
-    AREA = 108, 247, 175, 275
     ROWS = 4, 23
     CELLS = (7, 19), (15, 29)
+
+    @property
+    def ALIKE(self):
+        # In the letters of JP 3 and 8 are alike by up to .89, 5 and 6 by .83: 8 was read as the known 3 (20042, 12-31)
+        return .93 if game_lang() == 'jp' else KnownNumber.ALIKE
+
+    @property
+    def AREA(self):
+        # Without the shift on JP the first cell has the end of the words in it and the second one half of the digit: 6
+        # of 13 was taken for 5, and she flew back to a seed she had until the time was over (20042, 12-31)
+        shift = goal_shift('qq_speed_circle_num')
+        return 108 + shift, 247, 175 + shift, 275
 
 
 class SpeedShown(KnownNumber):

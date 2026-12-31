@@ -370,7 +370,6 @@ def test_t02_pl10039_slow_ocr_must_recheck_the_tree_before_a_side_step(monkeypat
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
-    monkeypatch.setattr(race.OCR_SEEDS_JP, 'ocr_single_line', score)
     monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: pulses.append((ui.step, args)))
     assert not race._race(ui, course, Timer(90).start())
     assert slow and slow[0] == 5
@@ -577,17 +576,6 @@ def test_t02_pl10048_drawer_open_before_prompt_needs_all_medals(monkeypatch, ope
     ui.camera_set.assert_not_called()
     ui.device.click.assert_called_once_with(race.MG_DRAWER_START)
     assert ui._mg_trigger_prompt.call_count == int(not open_on_arrival)
-
-
-def test_t02_the_seeds_stand_further_right_behind_the_japanese_words(request, monkeypatch):
-    # 0 / 13 begins at x 134 there, the area of CN ends in the 13 (20042, 12-31): 0 of 1
-    from module.base.lang import set_game_lang
-    request.addfinalizer(lambda: set_game_lang('cn'))
-    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 1, 1))
-    monkeypatch.setattr(race.OCR_SEEDS_JP, 'ocr_single_line', lambda _: (0, 13, 13))
-    assert race._score(_ui(), 13) is None
-    set_game_lang('jp')
-    assert race._score(_ui(), 13) == 0
 
 
 @pytest.mark.parametrize('lang, down', [('cn', 124), ('jp', 200)])

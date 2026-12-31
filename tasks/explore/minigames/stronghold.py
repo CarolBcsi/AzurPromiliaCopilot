@@ -16,6 +16,7 @@ from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import minigame_specs
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldInteraction_124
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -62,25 +63,19 @@ VISIT_SECONDS = {11017: 420., 11024: 420., 11025: 420., 20093: 420., 20094: 420.
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
 WALKBACKS = 2
-OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
-OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
-# The two objective rows of the HUD by the language of the game: the counters right of the labels, and the y of each
-# row's tick circle (callers name the rows by their CN y, 263 and 291). JP 群落内のキボを掃討 / キボの宝物を探す are
-# longer and their rows 1 and 5 px lower (live 12-20, PL11021)
-HUD_LAYOUT = {
-    'cn': ((164, 249, 207, 277), (138, 279, 180, 305), {}),
-    'jp': ((206, 252, 252, 278), (192, 284, 240, 310), {263: 264, 291: 296}),
-}
+OCR_STRONGHOLD_GROUPS = behind_goal(Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS'),
+                                    'puzzle_stronghold_clean', circle=True, down=2)
+OCR_STRONGHOLD_TREASURE = behind_goal(Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE'),
+                                      'puzzle_stronghold_chest', circle=True, down=5)
+# The y of the tick circle of each row (callers name them by the y on CN), 1 and 5 px lower on JP (live 12-20, PL11021)
+HUD_ROWS = {'cn': {}, 'jp': {263: 264, 291: 296}}
 _HUD_ROWS = {}
 
 
 @on_lang_change
 def _hud_lang(lang):
-    groups, treasure, rows = HUD_LAYOUT.get(lang, HUD_LAYOUT['cn'])
-    OCR_STRONGHOLD_GROUPS.area = groups
-    OCR_STRONGHOLD_TREASURE.area = treasure
     _HUD_ROWS.clear()
-    _HUD_ROWS.update(rows)
+    _HUD_ROWS.update(HUD_ROWS.get(lang, {}))
 
 
 _hud_lang(game_lang())

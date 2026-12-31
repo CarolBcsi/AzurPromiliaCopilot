@@ -45,7 +45,6 @@ def _session(monkeypatch, frames, initial='race'):
     ui.loop.side_effect = loop
     monkeypatch.setattr(race_result, 'time', SimpleNamespace(monotonic=lambda: ui.elapsed))
     monkeypatch.setattr('time.perf_counter', lambda: 100. + ui.elapsed)
-    monkeypatch.setattr(race_result, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(race.OCR_RACE_CLOCK, 'ocr_single_line', lambda _: (
         '00:%02d' % (45 - int(ui.elapsed)) if ui.frame in ('race', 'masked_clock') else ''))
     monkeypatch.setattr(race, '_score', lambda ui, total: 3 if ui.frame == 'masked_score' else None)
@@ -79,11 +78,9 @@ def test_unfinished_race_waits_for_a_verified_failure_screen(monkeypatch, bad):
     ui._mg_move_to.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['world', 'jp', 'other', 'different_race'])
+@pytest.mark.parametrize('bad', ['world', 'other', 'different_race'])
 def test_no_takeover_on_other_pages(monkeypatch, bad):
     ui, spec, course = _session(monkeypatch, ['lost', 'lost'], 'world' if bad == 'world' else 'race')
-    if bad == 'jp':
-        monkeypatch.setattr(race_result, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20016)
     if bad == 'world':

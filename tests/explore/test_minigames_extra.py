@@ -894,6 +894,18 @@ def test_mg_safe_exit_still_confirms_an_ordinary_exit_challenge_dialog(monkeypat
     assert ('template', mg_runner.POPUP_CONFIRM) in clicked
 
 
+def test_mg_safe_exit_closes_the_page_of_a_lost_race(monkeypatch):
+    # JP 12-31: BACK did not close CHALLENGE FAILED, the game was started again for it. The round is over there
+    import tasks.explore.minigames.runner as mg_runner
+
+    clicked = []
+    wm = _stub_safe_exit_device(monkeypatch, [], clicked)
+    shown = [mg_runner.MG_RACE_RESULT_EXIT, mg_runner.MG_RACE_FAILED]
+    wm.appear = lambda asset, **kw: asset in shown
+    wm.is_in_main = lambda: ('click', mg_runner.MG_RACE_RESULT_EXIT) in clicked
+    assert wm._mg_safe_exit() is True and len(clicked) == 1
+
+
 def test_t06_rechecks_for_the_prompt_after_the_qikbo_throw_actually_makes_it_appear():
     """
     All 18 T06 instances are `tag='qikbo'`: the proximity/camera prompt never fires on its own, the sprite

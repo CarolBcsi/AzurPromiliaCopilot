@@ -24,7 +24,7 @@ def test_jp_hud_reads_both_objectives(main: UI):
 
 
 def test_hud_layout_follows_the_language():
-    assert stronghold.OCR_STRONGHOLD_TREASURE.area == stronghold.HUD_LAYOUT['jp'][1]
+    assert stronghold.OCR_STRONGHOLD_GROUPS.area[0] == 205 and stronghold.OCR_STRONGHOLD_TREASURE.area[0] == 189
     set_game_lang('cn')
     assert stronghold.OCR_STRONGHOLD_GROUPS.area == (164, 249, 207, 277)
     assert stronghold.OCR_STRONGHOLD_TREASURE.area == (138, 279, 180, 305)
