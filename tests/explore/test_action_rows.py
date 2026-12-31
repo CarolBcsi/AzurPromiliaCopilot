@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 import pytest
 
+from dev_tools.background_check import SCENES, full_screen
 from module.base.lang import game_lang, set_game_lang
 from module.base.words import has_word, row_word
 from module.ocr.ocr import BoxedResult, Ocr
@@ -91,10 +92,10 @@ def test_the_row_behind_the_first_of_two_pillars():
     assert monument.which_actions(*near, 2, P) == [P, None]
 
 
-def _drawn(*lines):
-    image = np.full((720, 1280, 3), 70, np.uint8)
+def _drawn(*lines, scene=None):
+    image = np.full((720, 1280, 3), 70, np.uint8) if scene is None else full_screen(scene).copy()
     for line in lines:
-        cv2.polylines(image, [np.array(line, np.int32)], False, (255, 255, 255), 3)
+        cv2.polylines(image, [np.array(line, np.int32)], False, (255, 255, 255), 2)
     # The rows and the ring of a skill are always there
     image[322:358, 733:930] = image[372:407, 733:930] = 240
     cv2.circle(image, (970, 400), 38, (255, 255, 255), 5)
@@ -107,11 +108,14 @@ TABLET = [(560, 217), (522, 254), (527, 438), (556, 465)], [(745, 217), (778, 25
 PILLAR = [(780, 455), (836, 458), (862, 418), (1060, 430), (1200, 520), (1280, 610)],
 
 
-def test_the_outline_of_the_object_of_the_first_row():
-    assert monument.outlined_object(_drawn(*TABLET)) == T
-    assert monument.outlined_object(_drawn(*PILLAR)) == P
-    assert monument.outlined_object(_drawn()) is None
-    # A white wall is no line
+@pytest.mark.parametrize('scene', [None, *SCENES])
+def test_the_outline_of_the_object_of_the_first_row(scene):
+    assert monument.outlined_object(_drawn(*TABLET, scene=scene)) == T
+    assert monument.outlined_object(_drawn(*PILLAR, scene=scene)) == P
+    assert monument.outlined_object(_drawn(scene=scene)) is None
+
+
+def test_a_white_wall_is_no_outline():
     image = _drawn()
     image[150:500, 300:420] = 255
     assert monument.outlined_object(image) is None

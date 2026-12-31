@@ -39,6 +39,9 @@ OUTLINE_AREA = (200, 120, 1190, 600)
 OUTLINE_HUD = ((728, 190, 1000, 408), (1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447),
                (855, 538, 947, 630))
 OUTLINE_LEAST = 80
+# Area of a line, two px wider than it is, by its width and height: 3.0 to 4.8 on 119 pieces of outlines, flowers and
+# what else is white in a scene mostly have more
+OUTLINE_THIN = 6
 
 
 def which_actions(here, tablets, pillars, count, outlined=None):
@@ -92,7 +95,8 @@ def outlined_object(image):
     for left, top, right, bottom in OUTLINE_HUD:
         white[max(top - y1, 0):bottom - y1, max(left - x1, 0):right - x1] = 0
     parts = cv2.connectedComponentsWithStats(cv2.dilate(white, np.ones((3, 3), np.uint8)))[2][1:]
-    sizes = [(wide, high) for _, _, wide, high, _ in parts.tolist() if max(wide, high) >= OUTLINE_LEAST]
+    sizes = [(wide, high) for _, _, wide, high, area in parts.tolist()
+             if max(wide, high) >= OUTLINE_LEAST and area <= OUTLINE_THIN * (wide + high)]
     if any(high >= 100 and wide <= .35 * high for wide, high in sizes):
         return PUSH[0]
     if sizes and all(wide > .5 * high for wide, high in sizes):

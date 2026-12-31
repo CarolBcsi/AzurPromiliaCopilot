@@ -237,7 +237,7 @@ BY_FILE = 'tasks/explore/minigames/'
 def detectors(folders=('tasks', 'module')):
     """
     Returns:
-        dict[str, int]: {file:function: 1}, and {file: number of functions} for BY_FILE
+        dict[str, int]: {file:function: 1}, and {file: number of functions without a case} for BY_FILE
     """
     found = {}
     for folder in folders:
@@ -250,6 +250,7 @@ def detectors(folders=('tasks', 'module')):
                 with open(full, encoding='utf-8') as f:
                     names = detectors_of(f.read())
                 if key.startswith(BY_FILE):
+                    names = [name for name in names if f'{key}:{name}' not in CASES]
                     if names:
                         found[key] = len(names)
                 else:
@@ -355,6 +356,9 @@ CASES = {
     'tasks/base/guide.py:is_dimmed': [case(function('tasks.base.guide', 'is_dimmed'))],
     'tasks/explore/panel.py:find_claimable_explore_reward_card': [
         case(function('tasks.explore.panel', 'find_claimable_explore_reward_card'))],
+    # With the lines drawn on the same scenes in tests/explore/test_action_rows.py
+    'tasks/explore/minigames/monument.py:outlined_object': [
+        case(function('tasks.explore.minigames.monument', 'outlined_object'))],
     'tasks/freebies/notice.py:red_dots': [
         case(function('tasks.freebies.notice', 'red_dots', (0, 0, 1280, 720)))],
     'tasks/kibo/plate.py:kibo_level_plates': [
