@@ -165,6 +165,50 @@ class TestAnotherBoss:
         assert fight.looks(ONE, '也环影猴', 3.2) == ('', pytest.approx(3.2))
         assert fight.names.unsure(fight.now) == '也环影猴' and fight.names.names == []
 
+    @pytest.mark.parametrize('strict', (False, True))
+    def test_the_scene_in_front_of_a_plain_name(self, strict):
+        # JP 12-31: read clean twice, and told as one that may be special for a single の
+        fight = Fight(strict=strict)
+        names = ['CTAPLブルーシィグナ', 'ブルーシィグナ', 'のブルーシィグナ', 'ブルーシィグナ・', 'ブルーシィグナャ']
+        for name in names + ['ブルーシィグナ'] * 2:
+            # The letters change each time, 0.8 s between two looks
+            special, _ = fight.looks(COVERED, name, LOOK)
+            assert not special and not fight.names.unsure(fight.now)
+            fight.now += .6
+            assert not fight.names.unsure(fight.now)
+        assert fight.names.known and not fight.names.wait(fight.now) and not fight.names.unsure(fight.now + 60)
+
+    @pytest.mark.parametrize('texts', (
+        # On a second reading, also with a plain one in between, and with another letter
+        ['也环影猴', '环影猴', '也环影猴'],
+        ['也环影猴', '环影猴', '人环影猴'],
+        ['也环影猴', '环影猴人', '也环影猴'],
+        # More than one letter, or one of the words themselves
+        ['也环影猴人'],
+        ['彩环影猴'],
+        ['也ブルーシィグナ', 'ブルーシィグナ', 'のブルーシィグナ'],
+    ))
+    def test_a_doubt_after_a_second_reading(self, texts):
+        fight = Fight(strict=True)
+        fight.looks(ONE, texts + [''] * 99, LOOK * len(texts))
+        assert fight.names.doubt
+        assert fight.looks(ONE, ['环影猴'] + [''] * 99, 3)[1] == pytest.approx(3) and fight.names.unsure(fight.now)
+
+    def test_the_last_letter_of_the_word_twice(self):
+        # 異彩の, of which only の was read
+        fight = Fight(strict=True)
+        texts = ['のブルーシィグナ', 'ブルーシィグナ', 'のブルーシィグナ']
+        assert fight.looks(ONE, texts, 5) == ('のブルーシィグナ', pytest.approx(2 * LOOK))
+
+    @pytest.mark.parametrize('after', ('', '环影猴'))
+    def test_a_letter_that_no_reading_answers(self, after):
+        # Nothing is pressed, and it is left alone as one that may be special
+        for strict in (False, True):
+            fight = Fight(strict=strict)
+            fight.looks(ONE, ['也环影猴', after] + [''] * 99, 3)
+            assert fight.names.wait(fight.now) and not fight.names.doubt
+            assert fight.names.unsure(fight.now + LOOK) == '也环影猴'
+
     def test_plain_one(self):
         # Read twice as the first one was, without a wait
         fight = known()
