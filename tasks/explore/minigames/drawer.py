@@ -3,7 +3,7 @@ from assets.explore.asset import MG_DRAWER_CHECKED
 
 # Where the ticks sit, px: one column, a row for gold, silver and bronze each. The column goes up and down with the
 # length of the description
-COLUMN = (820, 240, 866, 560)
+COLUMN = (820, 240, 866, 636)
 LEFT = 835
 ROW = 32
 

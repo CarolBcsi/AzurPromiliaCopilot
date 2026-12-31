@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from module.base.lang import set_game_lang
@@ -124,3 +125,19 @@ def test_a_jp_row_is_given_as_the_cn_word_it_is(monkeypatch):
     # a row that only holds a word stays as read
     _rows(monkeypatch, '器に隠れる・ウミィ')
     assert runner.find_safe_interact_row(None, keywords=('深藏器中',))[0] == '器に隠れる・ウミィ'
+
+
+@pytest.mark.parametrize('down', (0, 200))
+def test_the_drawer_header_goes_down_with_the_description(request, down):
+    # 20042 on JP has eight lines of flight rules above it (12-31)
+    from assets.explore.asset import MG_DRAWER_HEADER_JP
+    from module.base.button import get_button
+    from module.base.lang import set_game_lang
+    request.addfinalizer(lambda: set_game_lang('cn'))
+    set_game_lang('jp')
+    button = get_button(MG_DRAWER_HEADER_JP)
+    template = button.templates[0]
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    x1, y1, x2, y2 = template.area
+    frame[y1 + down:y2 + down, x1:x2] = template.image
+    assert button.match(frame)

@@ -370,6 +370,7 @@ def test_t02_pl10039_slow_ocr_must_recheck_the_tree_before_a_side_step(monkeypat
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
+    monkeypatch.setattr(race.OCR_SEEDS_JP, 'ocr_single_line', score)
     monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: pulses.append((ui.step, args)))
     assert not race._race(ui, course, Timer(90).start())
     assert slow and slow[0] == 5
@@ -578,10 +579,26 @@ def test_t02_pl10048_drawer_open_before_prompt_needs_all_medals(monkeypatch, ope
     assert ui._mg_trigger_prompt.call_count == int(not open_on_arrival)
 
 
+def test_t02_the_seeds_stand_further_right_behind_the_japanese_words(request, monkeypatch):
+    # 0 / 13 begins at x 134 there, the area of CN ends in the 13 (20042, 12-31): 0 of 1
+    from module.base.lang import set_game_lang
+    request.addfinalizer(lambda: set_game_lang('cn'))
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 1, 1))
+    monkeypatch.setattr(race.OCR_SEEDS_JP, 'ocr_single_line', lambda _: (0, 13, 13))
+    assert race._score(_ui(), 13) is None
+    set_game_lang('jp')
+    assert race._score(_ui(), 13) == 0
+
+
+@pytest.mark.parametrize('lang, down', [('cn', 124), ('jp', 200)])
 @pytest.mark.parametrize('pl', [10077, 12061])
 @pytest.mark.parametrize('bad', ['start', 'gold', 'silver', 'offset', 'other_course', None])
-def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad):
+def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(request, pl, bad, lang, down):
     import numpy as np
+    from module.base.lang import set_game_lang
+
+    request.addfinalizer(lambda: set_game_lang('cn'))
+    set_game_lang(lang)
 
     ui = _ui()
     frame = np.zeros((720, 1280, 3), np.uint8)
@@ -593,7 +610,7 @@ def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad)
             continue
         template = race.get_button(icon).templates[0]
         x, y, right, bottom = template.area
-        offset = 155 if bad == 'offset' and label == 'silver' else 124
+        offset = down + 31 * (bad == 'offset' and label == 'silver')
         frame[y+offset:bottom+offset, x:right] = template.image
     assert race._drawer(ui, course) is (bad is None)
     ui.device.click.assert_not_called()

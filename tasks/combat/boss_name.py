@@ -5,6 +5,8 @@ A reading of the name takes 0.2 s, far too long for every look. The white letter
 them, so a look only checks if the strokes of the last plain name are still there (BossLetters, 0.4 ms). It is read
 again when they are not, and when the bar was gone for a moment.
 """
+import re
+
 import cv2
 import numpy as np
 
@@ -13,6 +15,7 @@ from tasks.combat.boss_catch import (
     boss_name_is_special,
     boss_name_is_unclear,
     boss_name_says_special,
+    boss_name_stray,
     is_boss_name,
     is_plate_text,
 )
@@ -36,6 +39,8 @@ STROKE_STAYS = 170
 STROKE_SHARE = 0.92
 # Fewer of them are no name: one of two letters has about 100
 STROKES_LEAST = 60
+# Dots and marks around a name are the scene behind it, `ブルーシィグナ・`
+NO_LETTERS_RE = re.compile(r'[\W_]')
 
 
 class BossLetters:
@@ -125,6 +130,11 @@ class BossNames:
         # Readings that say a special one, and the first one that does or may, with its time
         self.hits = 0
         self.doubt = None
+        # A plain name with one letter too many, read once, and when that or a plain name after it was read. The scene
+        # behind the bar does that (`のブルーシィグナ`, JP 12-31): it is read again before it counts as a doubt
+        self.stray = None
+        # In front of the name or behind it, where such letters were
+        self.sides = set()
         # If what looks like a bar on this look is the plate over the head of an elite. What the last reading of one
         # said, and when that was
         self.is_plate = False
@@ -154,7 +164,7 @@ class BossNames:
             return self._read(image, now) if self._is_due(now) else ''
         self.looks = self.reads = 0
         self.gone += 1
-        if self.seen == 1 and not self.plain and not self.doubt and not self.forgotten and self._is_gone(now):
+        if self.seen == 1 and not self.plain and not self._in_doubt and not self.forgotten and self._is_gone(now):
             # On one look only, with no name: whatever it was, the fight goes on. Once: a bar that comes back like that
             # every few seconds would have her stand still for most of the fight
             self.first, self.seen, self.unread, self.forgotten = 0., 0, 0, True
@@ -168,7 +178,8 @@ class BossNames:
         Returns:
             str: A name that may be special, and nothing since then says that it is a plain one. It is left alone
         """
-        return self.doubt[0] if self.doubt and now - self.doubt[1] >= BOSS_NAME_SECONDS else ''
+        doubt = self._in_doubt
+        return doubt[0] if doubt and now - doubt[1] >= BOSS_NAME_SECONDS else ''
 
     def wait(self, now):
         """
@@ -176,7 +187,7 @@ class BossNames:
             bool: If the name of the boss has to be read before anything is pressed, also while its bar is hidden for a
                 look
         """
-        return bool(self.doubt) or bool(self.first) and not self.known and (
+        return bool(self._in_doubt) or bool(self.first) and not self.known and (
             self._is_nameless or now - self.first < BOSS_NAME_SECONDS)
 
     def is_given_up(self, now):
@@ -184,7 +195,7 @@ class BossNames:
         Returns:
             bool: If its name could not be read, and it may not be hit without
         """
-        return self._is_nameless and bool(self.first) and not self.known and not self.doubt and (
+        return self._is_nameless and bool(self.first) and not self.known and not self._in_doubt and (
             self.unread >= BOSS_UNREAD_READINGS or self._is_gone(now))
 
     def allow(self, image):
@@ -193,7 +204,8 @@ class BossNames:
         more, and the letters on this picture are kept as the known ones so later looks do not read it again and again.
         """
         self.hits = 0
-        self.doubt = None
+        self.doubt = self.stray = None
+        self.sides.clear()
         self.unread = 0
         self.first = 0.
         self.plate = False
@@ -210,6 +222,14 @@ class BossNames:
             bool: If the bar is there for more than a look
         """
         return self.looks >= 2 and now - self.since >= self.confirm
+
+    @property
+    def _in_doubt(self):
+        """
+        Returns:
+            tuple[str, float] | None: A name that is not surely a plain one, and since when. Nothing is pressed
+        """
+        return self.doubt or self.stray
 
     @property
     def _is_nameless(self):
@@ -273,7 +293,7 @@ class BossNames:
     def _is_due(self, now):
         if self.plain >= 2 and self.same:
             return False
-        if self.doubt or self.looks == 1 and self.plain < 2:
+        if self._in_doubt or self.looks == 1 and self.plain < 2:
             return True
         if self.strict and self.known and self.letters and not self.same:
             # Other letters than those of the name that is known: read before the next hit
@@ -292,12 +312,16 @@ class BossNames:
         if boss_name_is_special(name, boss=self.boss):
             self.hits += 1
             self.plain = 0
+            sure = boss_name_says_special(name) or self.hits >= 2
+            if not sure and boss_name_stray(name, boss=self.boss):
+                self._unclear(name, now)
+                return ''
             self.doubt = self.doubt or (name, now)
-            return name if boss_name_says_special(name) or self.hits >= 2 else ''
+            return name if sure else ''
         if boss_name_is_unclear(name, boss=self.boss):
             # A letter too many: no plain one, and alone no special one either
             self.plain = 0
-            self.doubt = self.doubt or (name, now)
+            self._unclear(name, now)
             return ''
         if not is_boss_name(name):
             # 「Lv.63 ELITE」 or nothing: that does not say whose bar it is. Other letters than those of the last name
@@ -306,13 +330,17 @@ class BossNames:
                 self.known, self.first, self.unread = False, now, 0
             self.unread += 1
             return ''
-        if name not in self.names:
+        if self.stray:
+            # Not so this time. It has to be read twice as any other, and is waited for from here on
+            self.stray = self.stray[0], now
+        letters = NO_LETTERS_RE.sub('', name)
+        if letters not in (NO_LETTERS_RE.sub('', known) for known in self.names):
             self.names.append(name)
             if self.plain >= 2:
                 # Another one, to be confirmed as the first one was
                 self.plain, self.reads = 0, 1
                 self.confirmed, self.first = False, now
-        if self.strict and self.plain and name != self.name and not self.same:
+        if self.strict and self.plain and letters != self.name and not self.same:
             # Two readings of two names say nothing about either
             if self.plain >= 2:
                 self.confirmed, self.first, self.unread = False, now, 0
@@ -320,7 +348,7 @@ class BossNames:
             self.unread += 1
         else:
             self.unread = 0
-        self.name = name
+        self.name = letters
         self.plain += 1
         self.known = self.plain >= self.needed
         self.confirmed = self.confirmed or self.plain >= 2
@@ -328,5 +356,17 @@ class BossNames:
             self.letters = BossLetters(image)
             self.same = bool(self.letters)
         if self.plain >= 2:
-            self.hits, self.doubt = 0, None
+            self.hits, self.doubt, self.stray = 0, None, None
+            self.sides.clear()
         return ''
+
+    def _unclear(self, name, now):
+        """
+        More letters than a plain name has. One of them on one reading is the scene behind it, and it is read again. The
+        same place on another reading, or more letters: it may be a special one.
+        """
+        side = boss_name_stray(name, boss=self.boss)
+        if not side or side in self.sides:
+            self.doubt = self.doubt or self.stray or (name, now)
+        self.sides.add(side)
+        self.stray = self.stray or (name, now)

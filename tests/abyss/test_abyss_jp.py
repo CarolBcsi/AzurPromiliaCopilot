@@ -49,8 +49,9 @@ class TestAbyssJP:
         finally:
             set_game_lang('cn')
 
+    @pytest.mark.parametrize('art', (False, True))
     @image('abyss/jp_stages_mode2.webp')
-    def test_numerals_read_from_the_big_glyph(self, main: Abyss):
+    def test_numerals_read_from_the_big_glyph(self, main: Abyss, art):
         from module.ocr.ocr import Ocr
         from tasks.abyss.abyss import OCR_ABYSS_CARDS, card_numeral_glyph
         set_game_lang('jp')
@@ -58,6 +59,10 @@ class TestAbyssJP:
             found = {}
             for result in Ocr(OCR_ABYSS_CARDS, name='AbyssCards').detect_and_ocr(main.device.image):
                 if '円環' in result.ocr_text:
+                    if art:
+                        # The art of 創流 is white right below the glyph: I, II, IV and V were not read (12-31)
+                        x, y = result.box[:2]
+                        main.device.image[y - 262:y - 200, max(x, 0):x + 115] = 255
                     found[result.box[0]] = card_numeral_glyph(main.device.image, result.box)
             # I II III IV from the left, the fifth card is cut by the edge of the screen
             assert [found[x] for x in sorted(found)][:4] == [1, 2, 3, 4]

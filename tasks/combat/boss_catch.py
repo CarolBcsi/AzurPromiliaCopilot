@@ -487,6 +487,22 @@ def boss_name_is_unclear(text, boss=None):
     return any(_letters_too_many(_cjk_only(text), boss)[:2])
 
 
+def boss_name_stray(text, boss=None):
+    """
+    Args:
+        text (str): OCR string read from `OCR_BOSS_NAME`
+        boss (WorldBoss | None): Expected boss keyword if known, its names are plain ones
+
+    Returns:
+        str: 'front' or 'behind' if a single letter too many stands there, '' if it is not that. A letter of the words
+            異彩 and 星彩 is no such one. Their の is, the scene is read as that too (JP 12-31)
+    """
+    front, behind, _ = _letters_too_many(_cjk_only(text), boss)
+    if len(front) + len(behind) != 1 or front != 'の' and front and front in SPECIAL_BOSS_LETTERS:
+        return ''
+    return 'front' if front else 'behind'
+
+
 def is_boss_weakened(name, boss):
     """
     Args:

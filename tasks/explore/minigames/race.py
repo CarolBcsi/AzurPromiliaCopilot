@@ -61,6 +61,8 @@ class SeedCounter(DigitCounter):
 
 
 OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
+# JP: 光球の収集数 is longer than the text on CN, 0 / 13 begins at x 134 (20042, 12-31)
+OCR_SEEDS_JP = SeedCounter((126, 247, 198, 275), name='OCR_T02_SEEDS')
 OCR_SHORT_SEEDS = Ocr((0, 0, 240, 100), name='OCR_T02_SHORT_SEEDS')
 OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
 # Returns to a seed the counter did not take, on the ground, while the clock allows
@@ -73,7 +75,8 @@ def _active(ui):
 
 
 def _score(ui, total):
-    current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
+    counter = OCR_SEEDS_JP if game_lang() == 'jp' else OCR_SEEDS
+    current, _, required = counter.ocr_single_line(ui.device.image)
     if required == total and 0 <= current <= total:
         return current
     if current == 0 and required == 81 and total == 8 and game_lang() == 'cn':
@@ -440,30 +443,43 @@ def _intercept(previous, here, target, interval):
     return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
 
 
-def _medal(image, button, search=None):
+# The medals of a drawer: one column that goes down with the length of the description, a row for each tier
+MEDAL_COLUMN = (804, 275, 859, 636)
+MEDAL_ROW = 32
+
+
+def _medals(image, button, search):
     """
-    A drawer medal, also with the green tick of a tier already won. PL10041 05:41:39-42:14 (silver and
-    bronze won): the tick over the silver chest's lower right corner took the full template to .79, its
-    best match the gold chest above, and the drawer was never started. The left 60% of the chest stays
-    clear of the tick (.93); its mean colour tells silver from gold.
+    The tops of a drawer medal in `search`, also with the green tick of a tier already won. PL10041 05:41:39-42:14
+    (silver and bronze won): the tick over the silver chest's lower right corner took the full template to .79, its
+    best match the gold chest above, and the drawer was never started. The left 60% of the chest stays clear of the
+    tick (.93); its mean colour tells silver from gold.
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
-        return False
-    x1, y1, x2, y2 = search or get_button(button).search
+        return []
+    x1, y1, x2, y2 = search
     area = image[y1:y2, x1:x2]
+    tops = []
     for template in get_button(button).templates:
         tpl = getattr(template, 'image', None)
         if tpl is None or tpl.shape[0] > area.shape[0] or tpl.shape[1] > area.shape[1]:
             continue
         left = np.ascontiguousarray(tpl[:, :int(tpl.shape[1] * .6)])
         result = cv2.matchTemplate(area, left, cv2.TM_CCOEFF_NORMED)
-        _, score, _, (x, y) = cv2.minMaxLoc(result)
-        if score < .88:
-            continue
-        patch = area[y:y + left.shape[0], x:x + left.shape[1]]
-        if np.abs(patch.reshape(-1, 3).mean(axis=0) - left.reshape(-1, 3).mean(axis=0)).max() <= 25:
-            return True
-    return False
+        while 1:
+            _, score, _, (x, y) = cv2.minMaxLoc(result)
+            if score < .88:
+                break
+            patch = area[y:y + left.shape[0], x:x + left.shape[1]]
+            if np.abs(patch.reshape(-1, 3).mean(axis=0) - left.reshape(-1, 3).mean(axis=0)).max() <= 25:
+                tops.append(y1 + y)
+            # The other tiers are the same chest a row further
+            result[max(y - MEDAL_ROW // 2, 0):y + MEDAL_ROW // 2] = -1
+    return tops
+
+
+def _medal(image, button):
+    return bool(_medals(image, button, get_button(button).search))
 
 
 def _drawer(ui, course):
@@ -472,10 +488,14 @@ def _drawer(ui, course):
     if ((ui.appear(MG_DRAWER_GOLD) or _medal(ui.device.image, MG_DRAWER_GOLD))
             and (ui.appear(MG_DRAWER_SILVER) or _medal(ui.device.image, MG_DRAWER_SILVER))):
         return True
-    # 10077 and 12061: five paragraphs of flight instructions move both medals down 124 px, the start button stays in
-    # place. 10077 12-24 19:52: with the ticks of two stars the whole medals did not match there, 35 s before the drawer
-    return (course.kind == 1 and _medal(ui.device.image, MG_DRAWER_GOLD, (804, 427, 859, 478))
-            and _medal(ui.device.image, MG_DRAWER_SILVER, (804, 459, 859, 510)))
+    # 10077 and 12061: five paragraphs of flight instructions move both medals down, 124 px on CN, 200 on JP (20042
+    # 12-31), the start button stays in place. 10077 12-24 19:52: with the ticks of two stars the whole medals did not
+    # match there, 35 s before the drawer
+    if course.kind != 1:
+        return False
+    silver = _medals(ui.device.image, MG_DRAWER_SILVER, MEDAL_COLUMN)
+    return any(abs(low - top - MEDAL_ROW) <= 4
+               for top in _medals(ui.device.image, MG_DRAWER_GOLD, MEDAL_COLUMN) for low in silver)
 
 
 def _recross(stick, ui, course, index, approach, timer):

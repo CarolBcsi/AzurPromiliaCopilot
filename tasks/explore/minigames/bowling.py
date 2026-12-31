@@ -33,7 +33,17 @@ class BarrelCounter(DigitCounter):
 
 
 OCR_BARRELS = BarrelCounter((125, 121, 185, 146), name='OCR_BARRELS')
+# JP: 倒した木樽の数 is longer than the text on CN, 0 / 10 begins 26 px further on
+OCR_BARRELS_JP = BarrelCounter((143, 121, 215, 146), name='OCR_BARRELS')
 OCR_ROLLS = Ocr((125, 148, 185, 174), name='OCR_ROLLS')
+
+
+def read_barrels(image):
+    """
+    Returns:
+        tuple[int, int, int]: Barrels down, left, in all, (0, 0, 0) if not read
+    """
+    return (OCR_BARRELS_JP if game_lang() == 'jp' else OCR_BARRELS).ocr_single_line(image)
 
 
 def _barrels(spec):
@@ -53,7 +63,7 @@ def _barrels(spec):
 
 
 def read_rolls(image, total):
-    knocked, _, maximum = OCR_BARRELS.ocr_single_line(image)
+    knocked, _, maximum = read_barrels(image)
     if maximum != total or not 0 <= knocked <= total:
         return None
     # The slash of 3/3 reads as 1 (12036) or, before wheat, as 7 (20009): no count of rolls has either digit there
@@ -208,7 +218,7 @@ def finish_bowling(ui, spec, total, knocked, third=None):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui._mg_is_challenge_hud():
-            count, _, maximum = OCR_BARRELS.ocr_single_line(ui.device.image)
+            count, _, maximum = read_barrels(ui.device.image)
             if maximum == total and knocked <= count <= total and previous == count:
                 knocked = count
             previous = count if maximum == total else None

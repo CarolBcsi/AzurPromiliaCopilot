@@ -450,7 +450,7 @@ MG_DRAWER_GOLD = Asset(
 )
 MG_DRAWER_HEADER_JP = Asset(
     path=_path_, name='MG_DRAWER_HEADER_JP',
-    search=(780, 240, 960, 400),
+    search=(780, 240, 960, 540),
     template=lambda: (
         Template(
             lang='jp', area=(800, 292, 870, 316), color=(218, 219, 211)

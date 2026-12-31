@@ -28,6 +28,17 @@ def test_bowling_validates_both_hud_counters(monkeypatch, text, rolls):
     assert bowling.read_rolls(None, 6) is None
 
 
+@pytest.mark.parametrize('lang', ('cn', 'jp'))
+def test_the_barrels_stand_further_right_behind_the_japanese_words(monkeypatch, lang):
+    # 0 / 10 begins at x 150 there, the area of CN has only the 0 and half of the slash (20202, 12-31)
+    monkeypatch.setattr(bowling, 'game_lang', lambda: lang)
+    monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (0, 10, 10) if lang == 'cn' else (0, 0, 0))
+    monkeypatch.setattr(bowling.OCR_BARRELS_JP, 'ocr_single_line',
+                        lambda _: (0, 10, 10) if lang == 'jp' else (0, 0, 0))
+    monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: '3/3')
+    assert bowling.read_rolls(None, 10) == (0, 3)
+
+
 @pytest.mark.parametrize('text,valid', [
     ('3l3', True), ('3i3', True), ('3i3c', False), ('313c', False), ('2l3', False),
     ('3l2', False), ('l13', False), ('3i33', False), ('l3', False),
