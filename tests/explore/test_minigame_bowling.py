@@ -28,17 +28,6 @@ def test_bowling_validates_both_hud_counters(monkeypatch, text, rolls):
     assert bowling.read_rolls(None, 6) is None
 
 
-@pytest.mark.parametrize('lang', ('cn', 'jp'))
-def test_the_barrels_stand_further_right_behind_the_japanese_words(monkeypatch, lang):
-    # 0 / 10 begins at x 150 there, the area of CN has only the 0 and half of the slash (20202, 12-31)
-    monkeypatch.setattr(bowling, 'game_lang', lambda: lang)
-    monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (0, 10, 10) if lang == 'cn' else (0, 0, 0))
-    monkeypatch.setattr(bowling.OCR_BARRELS_JP, 'ocr_single_line',
-                        lambda _: (0, 10, 10) if lang == 'jp' else (0, 0, 0))
-    monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: '3/3')
-    assert bowling.read_rolls(None, 10) == (0, 3)
-
-
 @pytest.mark.parametrize('text,valid', [
     ('3l3', True), ('3i3', True), ('3i3c', False), ('313c', False), ('2l3', False),
     ('3l2', False), ('l13', False), ('3i33', False), ('l3', False),
@@ -217,7 +206,7 @@ def test_t19_unreadable_counters_do_not_leave_generic_recovery_in_an_active_chal
     ui = _exit_ui(monkeypatch, [_ACTIVE, _ACTIVE, _LEAVE, _LEAVE, ('main',)])
     ui.device.image = _ACTIVE
     monkeypatch.setattr(bowling, '_enter', lambda *args: True)
-    monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args: None)
+    monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args, **kw: None)
     assert bowling.play_bowling(ui, minigame_spec(20203)) == FAILED
     assert ui.is_in_main()
     ui.device.touch.down.assert_not_called()

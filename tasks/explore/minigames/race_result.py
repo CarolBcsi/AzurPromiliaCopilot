@@ -7,7 +7,6 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.race_result.asset import MG_RACE_CLEARED, MG_RACE_FAILED, MG_RACE_RESULT_EXIT
-from module.base.lang import game_lang
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 
 
@@ -27,7 +26,7 @@ def wait_race_result(ui, spec, course):
     """The minimap is still visible during an unfinished course, even after dismounting."""
     from tasks.explore.minigames.race import OCR_RACE_CLOCK, _active, _score
 
-    if game_lang() != 'cn' or spec.type != 2 or course is None or getattr(ui, '_mg_active_race', None) is not course:
+    if spec.type != 2 or course is None or getattr(ui, '_mg_active_race', None) is not course:
         return None
     # The Fris courses without challengeTime can start at 01:30 even
     # where the first reward has a 70 second limit.

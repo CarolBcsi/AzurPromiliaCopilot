@@ -35,7 +35,7 @@ MG_RACE_FAILED = Asset(
 # Timed race 结算退出 on the left of the retry button
 MG_RACE_RESULT_EXIT = Asset(
     path=_path_, name='MG_RACE_RESULT_EXIT',
-    search=(410, 434, 508, 484),
+    search=(402, 434, 516, 484),
     button=(367, 446, 541, 466),
     match=Template.match_template_luma,
     similarity=0.87,
@@ -43,6 +43,10 @@ MG_RACE_RESULT_EXIT = Asset(
         Template(
             area=(420, 444, 498, 474), color=(87, 89, 90)
             # source='~mg_race_exit_masked.webp'
+        ),
+        Template(
+            lang='jp', area=(410, 451, 507, 474), color=(107, 107, 110)
+            # source='~jp_race_failed_masked.webp'
         ),
     )
 )

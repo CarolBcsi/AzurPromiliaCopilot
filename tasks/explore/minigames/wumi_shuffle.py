@@ -11,8 +11,9 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.ocr.ocr import Ocr
+from tasks.explore.minigames.goal_line import behind_goal
 
-OCR_WUMI_COUNT = Ocr((18, 248, 230, 276), name='OCR_WUMI_COUNT')
+OCR_WUMI_COUNT = behind_goal(Ocr((18, 248, 230, 276), name='OCR_WUMI_COUNT'), 'notice_umi_lookingfor', line=True)
 SLOT_X = (287, 462, 647, 824, 1004)
 # PL20241: measured position on the upper bank before crossing to the wooden deck.
 RIDGE_STAND = (874.14, 1077.43, 231.33)

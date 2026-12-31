@@ -16,13 +16,15 @@ from module.base.words import row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.field import FIELD_REFUSED
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 # The counter in the world HUD of pl=10182 is at y=260, well below the timed-game HUD.
-OCR_MONUMENT_PROGRESS = Ocr((18, 248, 260, 276), name='OCR_MONUMENT_PROGRESS')
+OCR_MONUMENT_PROGRESS = behind_goal(Ocr((18, 248, 260, 276), name='OCR_MONUMENT_PROGRESS'),
+                                    'altar_organ_05', line=True)
 START = variants('开启玩法')
 PUSH = ('推动',)
 PRESS = ('按压',)

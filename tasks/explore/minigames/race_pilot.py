@@ -555,7 +555,7 @@ class Pilot:
         image = self.ui.device.image
         planar = math.dist(here, self.seeds[self.index][:2]) if here else None
         score = self.counter.read(image, now)
-        if score is not None:
+        if score is not None and score >= self.count:
             self.unread = 0
             more = self._count(score, now, here)
         elif self._counter_due(planar):

@@ -15,6 +15,7 @@ from module.base.words import is_row
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.chick_plan import planner
 from tasks.explore.minigames.data import MinigameSpec
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_4101, WorldInteraction_4104
@@ -25,7 +26,8 @@ OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
 ACCEPT_REPLY = '我就不能辜负菜鸡的期待了'
 DECLINE_REPLY = '抱歉,我还有点事'
 OCR_SEEDS = DigitCounter((22, 120, 236, 148), name='OCR_T05_SEEDS')
-OCR_WORLD_SEEDS = Ocr((112, 247, 181, 274), name='OCR_T05_WORLD_SEEDS')
+OCR_WORLD_SEEDS = behind_goal(Ocr((112, 247, 181, 274), name='OCR_T05_WORLD_SEEDS'),
+                              'transform_into_kibo_collection_num')
 OCR_SEED_SCORE = Ocr((1178, 81, 1255, 127), name='OCR_T05_SCORE')
 OCR_SEED_GOAL = Ocr((838, 91, 868, 117), name='OCR_T05_GOAL')
 OCR_CHICK_TIME = Ocr((559, 35, 656, 73), name='OCR_T05_TIME')

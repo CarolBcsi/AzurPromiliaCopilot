@@ -21,6 +21,7 @@ from tasks.chest.indicator import SCREEN_CENTRE_X, chest_indicators, indicator_p
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, pen_gaps, short_rear
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -41,13 +42,13 @@ class RescueCounter(DigitCounter):
 
 
 # Both goals are under the minimap on the normal world HUD. Only read their counters.
-OCR_RESCUED = RescueCounter((111, 252, 149, 274), name='OCR_T28_RESCUED')
-OCR_ESCORTED = RescueCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED')
+OCR_RESCUED = behind_goal(RescueCounter((111, 252, 149, 274), name='OCR_T28_RESCUED'),
+                          'windmill_qibomax_num', circle=True, down=2)
+OCR_ESCORTED = behind_goal(RescueCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED'),
+                           'windmill_qibomax_num_02', circle=True, down=5)
 # With the task line included, the slash stays legible at night (narrow crop read 0/3 as 013).
-OCR_HERD = DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD')
+OCR_HERD = behind_goal(DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD'), 'puzzle_kibo_dulu_collection', line=True)
 OCR_HERD_SCORE = DigitCounter((555, 94, 720, 159), name='OCR_T26_HERD_SCORE')
-# JP: the label ドゥルを連れ戻す is longer, the counter sits further right
-OCR_HERD_JP = DigitCounter((23, 248, 230, 274), name='OCR_T26_HERD_JP')
 # The round is played by dulu_herd.HerdRound. The fixed order with its measured starts goes once that won live
 HERD_PLAN = True
 OCR_REPLIES = Ocr((490, 180, 1250, 558), name='OCR_T26_REPLIES')
@@ -1059,8 +1060,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
 def _herd_count(ui: WorldMinigames, total: int) -> int | None:
     if not ui.is_in_main() or not escort_hud(ui):
         return None
-    counters = (OCR_HERD, OCR_HERD_JP, OCR_HERD_SCORE) if game_lang() == 'jp' else (OCR_HERD, OCR_HERD_SCORE)
-    for counter in counters:
+    for counter in (OCR_HERD, OCR_HERD_SCORE):
         found, _, expected = counter.ocr_single_line(ui.device.image)
         if expected == total and 0 <= found <= total:
             return found

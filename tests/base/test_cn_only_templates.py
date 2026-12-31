@@ -37,7 +37,6 @@ explore/MG_TILE_RESET_CHECK 放弃挑战
 explore/mole/MG_MOLE_GOAL 阻止捣乱的地息灵
 explore/pillow/MG_PILLOW_GOLD 掉落抱枕不超过三个
 explore/pillow/MG_PILLOW_TITLE 堆叠缤纷抱枕
-explore/race_result/MG_RACE_RESULT_EXIT 结算退出
 freebies/EVENT_GOTO_SIGNIN 来自星海的礼赠
 freebies/SHOP_DAY_CLAIM 可领取
 freebies/SIGNIN_CHECK 的礼赠

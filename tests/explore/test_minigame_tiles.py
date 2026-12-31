@@ -645,6 +645,29 @@ def test_10172_hop_stops_on_lit_edge_then_centres_without_a_second_jump(monkeypa
         assert 0.25 < walk._pulse.call_args.args[1] < 0.55
 
 
+def test_20208_waits_for_the_hud_after_a_hop_that_set_the_round_back(monkeypatch):
+    # JP 12-31 13:30: she had lit the starter before, hopped onto it again and the HUD was gone for some seconds
+    walk, path = _board(20208)
+    points = [(475.28, 1210.07), (474.64, 1210.91), (474.64, 1210.91), (477.04, 1211.74), path[0][:2]]
+    samples = iter(SimpleNamespace(position=p, similarity=0.97, inlier=0.7, camera=135.)
+                   for p in points for _ in range(2))
+    walk.ui.loop = lambda **kw: range(10)
+    walk.ui.minimap.update = lambda *a, **k: next(samples)
+    looks = []
+
+    def count():
+        walk._hud = False
+        if not any(c.kwargs.get('hop') for c in walk._pulse.call_args_list):
+            return 1, 10
+        looks.append(1)
+        return (1, 10) if len(looks) > 3 else None
+
+    walk._count = count
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(path[0], None) and len(looks) == 4
+
+
 @pytest.mark.parametrize('count, hop', [(None, False), ((1, 10), True), ((1, 12), False), ((2, 10), False)])
 def test_20208_sideways_slide_at_bank_requires_verified_starter(monkeypatch, count, hop):
     walk, path = _board(20208)

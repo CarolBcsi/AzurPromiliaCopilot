@@ -165,6 +165,7 @@ once explore/race/MG_RACE_SEED
 once explore/race_result/MG_RACE_CLEARED
 once explore/race_result/MG_RACE_FAILED
 once explore/race_result/MG_RACE_RESULT_EXIT
+once explore/race_result/MG_RACE_RESULT_EXIT.jp
 once explore/totem/MG_TOTEM_CHECK
 once explore/totem/MG_TOTEM_END
 once explore/totem/MG_TOTEM_END.jp

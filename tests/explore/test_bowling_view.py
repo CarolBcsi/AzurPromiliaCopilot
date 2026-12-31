@@ -36,7 +36,8 @@ def _draw(pid, yaw, *, night=0, gone=0, contrast=1., moved=(0., 0.)):
     return cv2.cvtColor(np.clip(gray, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2RGB)
 
 
-@pytest.mark.parametrize('night', (0, 1))
+# By day, by night, and with the sun on the lids
+@pytest.mark.parametrize('night', (0, 1, 2))
 def test_the_barrels_tell_the_direction_where_the_minimap_is_off(night):
     # 20202 12-24 14:24:55: the minimap read 339.2°, the view was 336.5°
     spec = minigame_spec(20202)

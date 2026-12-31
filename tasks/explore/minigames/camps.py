@@ -16,6 +16,7 @@ from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_REFUSED
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -25,8 +26,8 @@ CATCH_SECONDS = 480
 # Metres from where the guards spawn within which she sees that nobody is there
 SPAWN_SEEN_M = 4.
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
-OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
-OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
+OCR_WAVE_CURRENT = behind_goal(Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT'), 'clean_monster')
+OCR_WAVE_TOTAL = behind_goal(Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL'), 'clean_monster')
 
 
 def _protected(ui, labelled=False):

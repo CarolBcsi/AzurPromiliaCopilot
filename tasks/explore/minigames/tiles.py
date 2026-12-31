@@ -21,6 +21,7 @@ from module.base.button import get_button
 from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -43,8 +44,9 @@ class TileCounter(DigitCounter):
         return super().format_result(result)
 
 
-OCR_TILE_COUNT = TileCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
-OCR_TILE_COUNT_TIGHT = TileCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
+OCR_TILE_COUNT = behind_goal(TileCounter((187, 249, 266, 274), name='OCR_TILE_COUNT'), 'puzzle_pressplate_challenge')
+OCR_TILE_COUNT_TIGHT = behind_goal(TileCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT'),
+                                   'puzzle_pressplate_challenge')
 
 
 def _tile_hud_on_bright_ground(image):
@@ -423,7 +425,7 @@ class TileWalk:
             # PL10172: the hop uses the third pulse but ends 0.60 m from the centre with
             # 1/14 lit. Spend one short step centring on the starter before the first turn.
             if pulses >= 3:
-                count = self._count() if hopped else None
+                count = self._count() or self._count_back() if hopped else None
                 if not hopped or count != (1, self.total) or dist > 1.35 or pulses >= 4:
                     logger.info(f'T08 pl={self.spec.id}: stopped at {here}, {dist:.2f}m off, count={count}')
                     return False
@@ -502,6 +504,16 @@ class TileWalk:
             origin, last = here, None
             pulses += 1
         return False
+
+    def _count_back(self):
+        """PL20208 on JP 12-31: the hop onto the lit starter set the round back, the HUD came again 1 to 5 s later"""
+        if self._hud:
+            return None
+        for _ in self.ui.loop(timeout=(6., 4)):
+            count = self._count()
+            if count:
+                return count
+        return None
 
     def _count(self):
         ui = self.ui

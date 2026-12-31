@@ -33,6 +33,7 @@ from assets.explore.asset import (
     MG_SUBMAP_CHALLENGE_CHECK,
     MG_SUBMAP_RESTART,
 )
+from assets.explore.race_result.asset import MG_RACE_CLEARED, MG_RACE_FAILED, MG_RACE_RESULT_EXIT
 from module.base.button import ClickButton
 from module.base.frames import debug_frames, save_frame
 from module.base.lang import game_lang
@@ -868,6 +869,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not music_end and self.close_overlay_to_main(timeout=6.0, settle=0.6):
             return True
         for attempt in range(3):
+            if self.appear(MG_RACE_RESULT_EXIT) and (self.appear(MG_RACE_FAILED) or self.appear(MG_RACE_CLEARED)):
+                # CHALLENGE FAILED is over already, there is nothing to give up. BACK does not close it
+                self.device.click(MG_RACE_RESULT_EXIT)
+                self._mg_settle(1.2)
+                if self.is_in_main():
+                    return True
+                continue
             if close_paused_challenge(self):
                 self._mg_settle(1.2)
                 if self.is_in_main():

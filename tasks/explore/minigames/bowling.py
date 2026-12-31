@@ -14,6 +14,7 @@ from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BO
 from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
+from tasks.explore.minigames.goal_line import behind_goal
 from tasks.explore.minigames.look_time import EXIT_AGAIN, SinceTouch
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -32,18 +33,8 @@ class BarrelCounter(DigitCounter):
         return 0, 0, 0
 
 
-OCR_BARRELS = BarrelCounter((125, 121, 185, 146), name='OCR_BARRELS')
-# JP: 倒した木樽の数 is longer than the text on CN, 0 / 10 begins 26 px further on
-OCR_BARRELS_JP = BarrelCounter((143, 121, 215, 146), name='OCR_BARRELS')
+OCR_BARRELS = behind_goal(BarrelCounter((125, 121, 185, 146), name='OCR_BARRELS'), 'transform_into_kibo_bowling_num')
 OCR_ROLLS = Ocr((125, 148, 185, 174), name='OCR_ROLLS')
-
-
-def read_barrels(image):
-    """
-    Returns:
-        tuple[int, int, int]: Barrels down, left, in all, (0, 0, 0) if not read
-    """
-    return (OCR_BARRELS_JP if game_lang() == 'jp' else OCR_BARRELS).ocr_single_line(image)
 
 
 def _barrels(spec):
@@ -63,7 +54,7 @@ def _barrels(spec):
 
 
 def read_rolls(image, total):
-    knocked, _, maximum = read_barrels(image)
+    knocked, _, maximum = OCR_BARRELS.ocr_single_line(image)
     if maximum != total or not 0 <= knocked <= total:
         return None
     # The slash of 3/3 reads as 1 (12036) or, before wheat, as 7 (20009): no count of rolls has either digit there
@@ -78,11 +69,17 @@ def read_rolls(image, total):
     return knocked, int(match[1])
 
 
-def wait_for_roll(ui, total, remaining, floor=0):
+# Seconds the game may take from the tap to the launch, and from the last roll to the world. 20202 12-31 with the
+# waiting dots of a slow connection: the round began after 20 s, when she had been sent on to the next place. One with
+# 9 of 10 down ended 17 s after the roll, when the visit was given up, and its chests with it
+STARTS = SETTLES = 30.
+
+
+def wait_for_roll(ui, total, remaining, floor=0, wait=14.):
     previous = None
     # A seconds-only Alasio timeout waits for 2 frames per second as well.
     # PL20203 needed 29 s for 28 frames. Bound waits on a slow cloud stream.
-    for _ in ui.loop(skip_first=False, timeout=(14., 2)):
+    for _ in ui.loop(skip_first=False, timeout=(wait, 2)):
         if ui.appear(POPUP_CONFIRM):
             return None
         if not ui.appear(MG_BOWLING_ROLL) or not ui._mg_is_challenge_hud():
@@ -214,11 +211,11 @@ def finish_bowling(ui, spec, total, knocked, third=None):
     markers = 0
     back = False
     misses = Timer(2., count=2)
-    for _ in ui.loop(skip_first=False, timeout=(14., 2)):
+    for _ in ui.loop(skip_first=False, timeout=(SETTLES, 2)):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui._mg_is_challenge_hud():
-            count, _, maximum = read_barrels(ui.device.image)
+            count, _, maximum = OCR_BARRELS.ocr_single_line(ui.device.image)
             if maximum == total and knocked <= count <= total and previous == count:
                 knocked = count
             previous = count if maximum == total else None
@@ -562,7 +559,7 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
         weak (bool): Let go at once, with three stars down. It is aimed like the others: 12036 on 12-25 21:09 let one go
             where she just looked, with 7 down of the 6 it takes: it rolled 30 m, left the area, and the round was lost
         place: Metres east and north of the launch where she stands
-        later (bool): Not the first roll. No line on the ground was seen at these
+        later (bool): Not the first roll. The line on the ground was not always seen at these
         taken (bool): If the game takes weak rolls, as far as is known
 
     Returns:
@@ -602,7 +599,8 @@ def _aimed_roll(ui, spec, rolls, yaw, knocked, weak, place=(0., 0.), later=False
             # Else it may be the way back from a fence, that the line shows too. Then she looks where she was pushed to:
             # at the first roll, where a line is there, she is pushed that way twice
             way = (yaw + line) % 360. if seen else lane
-            sure = seen or later or not enough or before is not None and abs(angle_diff(before, lane)) < SAME_LANE
+            sure = (seen or later and not weak or not enough
+                    or before is not None and abs(angle_diff(before, lane)) < SAME_LANE)
             share, stays = rolls.share(place, way)
             logger.info(f'T19 pl={spec.id}: {"the line on the ground" if seen else f"no line that fits ({line}), it"} '
                         f'goes along {way:.0f}°, {share:.0%} of the best roll, {stays:.0%} inside')
@@ -715,7 +713,7 @@ def _launch_there(ui):
 
 def _play_turns(ui, spec, rolls):
     total = len(_barrels(spec))
-    if wait_for_roll(ui, total, 3) != (0, 3):
+    if wait_for_roll(ui, total, 3, wait=STARTS) != (0, 3):
         return FAILED
     ui.device.stuck_record_clear()
     # Both counters and the launch control are visible during the opening countdown: time to work the rolls out

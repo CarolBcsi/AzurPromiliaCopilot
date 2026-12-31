@@ -161,6 +161,20 @@ def test_a_weak_roll(clock, monkeypatch, look):
     assert .05 <= gauge.fill(gauge.up) - plan.GAUGE_RATE * look <= .35
 
 
+@pytest.mark.parametrize('shown, rolled', [(.3, True), (.3, False), (2., True), (2., False)])
+def test_a_weak_roll_waits_for_the_line_on_the_ground(clock, monkeypatch, shown, rolled):
+    gauge = Gauge(clock, monkeypatch, .3)
+    asked = []
+    monkeypatch.setattr('tasks.explore.minigames.bowling_view.aim_line',
+                        lambda before, image: 5. if image >= shown else None)
+    went = plan.charged_roll(gauge.ui, charge=plan.SAFE_CHARGE, fits=lambda line: asked.append(line) or rolled)
+    assert went is rolled
+    # Not longer than the others where there is none
+    assert asked == [5. if shown < 1. else None]
+    if rolled:
+        assert min(shown, .45) <= gauge.fill(gauge.up) <= .85
+
+
 @pytest.mark.parametrize('line, rolled', [(-27., True), (13., False), (None, True), (None, False)])
 def test_the_roll_is_cancelled_where_the_line_on_the_ground_is_not_good_enough(clock, monkeypatch, line, rolled):
     gauge = Gauge(clock, monkeypatch, .3)
@@ -471,7 +485,7 @@ class Round:
 
 
 def test_every_roll_starts_where_the_push_brought_her(monkeypatch):
-    game = Round(monkeypatch, [(0, 3, 27., 'a'), (5, 2, 27.5, 'b'), (8, 1, 27.2, 'c')], [30., 29.5, None],
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (5, 2, 27.5, 'b'), (8, 1, 27.2, 'c')], [30., None, 29.8],
                  [(1.6, 1.2), None])
     assert game.play() == ('finish', 8, True)
     assert game.of('view') == [(28., 3, 0, None), (27., 2, 0, 'a'), (27.5, 1, 5, 'b')]
@@ -481,6 +495,14 @@ def test_every_roll_starts_where_the_push_brought_her(monkeypatch):
     assert game.of('rolled') == [((1.6, 1.2), 57.), ((2., 0.), 57.), ((2., 0.), 57.)]
     # With the 6 of three stars down the last one is let go at once, along a lane like the others
     assert game.of('roll') == [(None, True), (None, True), (plan.SAFE_CHARGE, True)]
+
+
+def test_a_roll_that_can_only_lose_goes_along_a_line_that_was_seen(monkeypatch):
+    # 20202 12-31 11:54, 7 of 10 down: no line was seen, it went 22° beside the way asked and out of the area
+    game = Round(monkeypatch, [(0, 3, 27., 'a'), (5, 2, 27., 'b'), (7, 1, 27., 'c')], [30., 30., None, None])
+    # After the second push along the lane she looks that way
+    assert game.play() == ('finish', 7, True)
+    assert [went for _, went in game.of('roll')] == [True, True, False, True]
 
 
 def test_she_is_pushed_again_and_planned_from_the_new_place(monkeypatch):
