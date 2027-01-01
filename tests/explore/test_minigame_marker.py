@@ -171,3 +171,64 @@ def test_her_own_arrow_over_the_leg_gives_nothing():
         image = _image(checked)
         cv2.fillConvexPoly(image, np.array([(128, 91), (146, 98), (131, 106)]), (250, 200, 90))
         assert marker.completed_marker(image, _fix(), minigame_spec(10179)) is None
+
+
+def _record():
+    from tasks.map.route.record import RouteRecord
+
+    return RouteRecord(SimpleNamespace(load=dict, save=lambda data: None))
+
+
+def _stop(playable_id):
+    return SimpleNamespace(target=minigame_spec(playable_id).to_route_target(), kind='minigame')
+
+
+def test_a_finished_challenge_she_comes_past_is_done_without_a_visit():
+    record = _record()
+    ui, past = SimpleNamespace(minimap=SimpleNamespace()), _stop(10179).target
+    marker.tents_passed(ui, _stop(10145), record, 100000)
+    ui.minimap.passing(_image(), _fix())
+    frame = _image()
+    ui.minimap.passing(frame, _fix())
+    # The same picture read twice is one look
+    ui.minimap.passing(frame, _fix())
+    marker.tents_settle(ui, record)
+    assert record.available(past)
+    ui.minimap.passing(_image(), _fix())
+    marker.tents_settle(ui, record)
+    assert record.entries[past.key]['status'] == 'done' and not record.available(past)
+
+
+def test_one_look_without_the_tick_keeps_a_challenge_open():
+    record = _record()
+    ui = SimpleNamespace(minimap=SimpleNamespace())
+    marker.tents_passed(ui, _stop(10145), record, 100000)
+    for checked in (True, True, False, True, True):
+        ui.minimap.passing(_image(checked), _fix())
+    marker.tents_settle(ui, record)
+    assert record.available(_stop(10179).target)
+
+
+def test_the_tent_of_a_lost_round_counts_from_the_way_back_on():
+    record, own = _record(), _stop(10179)
+    ui = SimpleNamespace(minimap=SimpleNamespace())
+    marker.tents_passed(ui, own, record, 100000)
+    for _ in range(4):
+        # Read by the visit itself, TentObservation
+        ui.minimap.passing(_image(), _fix())
+    record.failed(own.target, reached=True, tried=True)
+    marker.tents_passed(ui, _stop(10145), record, 100000)
+    assert record.entries[own.target.key]['status'] != 'done'
+    for _ in range(3):
+        ui.minimap.passing(_image(), _fix())
+    marker.tents_passed(ui, _stop(10148), record, 100000)
+    assert record.entries[own.target.key]['status'] == 'done'
+
+
+def test_chests_that_are_left_keep_their_visit():
+    record, target = _record(), _stop(10179).target
+    record.done(target)
+    record.chests_left(target, 1)
+    before = {k: v for k, v in record.entries[target.key].items() if k != 'counted'}
+    assert record.finished_before(target) is False
+    assert before.items() <= record.entries[target.key].items()

@@ -482,6 +482,26 @@ class RouteRecord:
                                f'found no tick, it is open again')
                 del self.entries[target.key]
 
+    def finished_before(self, target, stars=None, now=None):
+        """
+        The tent of a challenge she only came past has the tick: it was finished by hand, or in a round that was taken
+        for lost
+
+        Args:
+            stars (int): 3 for a scored challenge, the tick means all of them
+
+        Returns:
+            bool: If it was open here. One with something left to fetch has its own visit, that one tells its end
+        """
+        if self.entries.get(target.key, {}).get('status') == 'done':
+            self.confirm(target, True, now)
+            return False
+        if self.to_claim(target) or self.chests_due(target, now) or self.finish_look_due(target, now):
+            return False
+        self.done(target, now, stars=stars)
+        self.confirm(target, True, now)
+        return True
+
     def nobody(self, target, now=None):
         """
         A visit to a challenge looked all round and saw neither its enemies nor its chest: not lost, and not done

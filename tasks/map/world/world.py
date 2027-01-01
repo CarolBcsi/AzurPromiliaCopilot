@@ -1074,6 +1074,10 @@ class World(SpecialWatch, MapControl, BigmapScan):
 
     def on_route_stop_begin(self, stop, record=None, plane=None):
         """Hook fired before navigating to a route target stop."""
+        if record is not None and plane is not None and stop is not None:
+            from tasks.explore.minigames.marker import tents_passed
+
+            tents_passed(self, stop, record, plane)
         if not self.TRACK_EXPLORE_SCAN or stop is None or stop.target is None:
             return
         try:
@@ -1174,6 +1178,9 @@ class World(SpecialWatch, MapControl, BigmapScan):
         finally:
             self._active_route_record = prev_record
             if record is not None:
+                from tasks.explore.minigames.marker import tents_settle
+
+                tents_settle(self, record)
                 record.save()
         logger.attr('RouteRun', run)
         return run

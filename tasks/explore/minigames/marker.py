@@ -7,6 +7,7 @@ import numpy as np
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
 from module.base.button import get_button
+from tasks.map.keywords import MapPlane
 from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS, MinimapTargetObservation
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import load_map
@@ -20,6 +21,9 @@ DISC = [14, 14, 15, 15, 15, 16, 19, 19], [12, 13, 12, 13, 14, 13, 14, 15]
 LEG = [14, 14, 14, 14, 15, 15, 15, 16, 16, 16], [10, 11, 12, 13, 11, 12, 13, 11, 12, 13]
 # Pictures of the way to a challenge with the tick on its tent that make it a finished one
 TICKS_ON_WAY = 2
+# Of one she only comes past, and how far a tent shows, m
+TICKS_PASSED = 3
+PASSED_METRES = 42.
 # How much brighter the tent is than the ground in its gaps: 27 at least in 99 % of 1393 looks on every kind of ground
 CLEAR = 25.
 
@@ -186,6 +190,88 @@ class TentObservation(MinimapTargetObservation):
             bool: The tent stands there without a tick
         """
         return self.unticked >= TICKS_ON_WAY and not self.ticked
+
+
+class TentsPassed:
+    """
+    The tents of every challenge she comes past, whatever she is on the way to. The big map draws no tents at any zoom,
+    only the minimap does, 11 to 41 m around her: JP 01-01, nine challenges finished by hand were flown to one after
+    the other to read that.
+    """
+
+    def __init__(self, plane):
+        from tasks.explore.minigames.data import minigame_specs
+
+        self.plane = plane
+        self.specs = [spec for spec in minigame_specs(plane) if not _neighbours(spec)[1]]
+        self.places = np.array([spec.pos[:2] for spec in self.specs], dtype=float).reshape(-1, 2)
+        # {playable id: [pictures with a tick, without one]}
+        self.seen = {}
+        # Of the stop she is at or on the way to
+        self.visited = None
+        self.image = None
+
+    def observe(self, image, fix):
+        """
+        Args:
+            image (np.ndarray): Every picture the minimap is read from
+            fix (MinimapResult):
+        """
+        if image is self.image or fix is None or fix.position is None or fix.plane != self.plane or not fix.local:
+            return
+        self.image = image
+        for i in np.flatnonzero(np.hypot(*(self.places - fix.position[:2]).T) <= PASSED_METRES):
+            value = completed_marker(image, fix, self.specs[i], scored=True)
+            if value is not None:
+                self.seen.setdefault(self.specs[i].id, [0, 0])[not value] += 1
+
+    def forget(self, playable_id):
+        """A round changes what its tent shows"""
+        self.seen.pop(playable_id, None)
+
+    def finished(self):
+        """
+        Returns:
+            list[MinigameSpec]: The challenges whose tent had the tick on every picture that was clear
+        """
+        return [spec for spec in self.specs
+                if self.seen.get(spec.id, [0, 0])[0] >= TICKS_PASSED and not self.seen[spec.id][1]]
+
+
+def tents_settle(ui, record):
+    """
+    What the tents beside the last ways told goes to the record, at the next way and at the end of a route. Not the tent
+    of the stop she is at: a round changes it.
+    """
+    from alasio.logger import logger
+
+    tents = getattr(ui, '_tents_passed', None)
+    for spec in tents.finished() if tents is not None else ():
+        tents.forget(spec.id)
+        if spec.id == tents.visited:
+            continue
+        if record.finished_before(spec.to_route_target(), stars=3 if spec.is_three_star else None):
+            logger.info(f'小游戏 {spec.id}：路过时小地图里的帐篷带着完成标记，记为已完成，不用再去 / '
+                        f'Minigame T{spec.type:02d} pl={spec.id}: its tent had the tick on the way past, done without '
+                        f'a visit')
+
+
+def tents_passed(ui, stop, record, plane):
+    """
+    At the start of every way of a route, whatever it goes for: settles the tents of the last ones before the plan sends
+    her there, and looks on. The tent of the stop she leaves counts from here on, where the tick of a round that was won
+    and taken for lost is seen (20245, JP 01-01).
+    """
+    tents_settle(ui, record)
+    plane = MapPlane.find(plane).id
+    tents = getattr(ui, '_tents_passed', None)
+    if tents is None or tents.plane != plane:
+        tents = TentsPassed(plane)
+    tents.forget(tents.visited)
+    tents.visited = stop.target.ref if stop.target is not None and stop.target.kind == 'minigame' else None
+    tents.forget(tents.visited)
+    ui._tents_passed = tents
+    ui.minimap.passing = tents.observe
 
 
 def _step_out(ui, spec, here, preferred):
