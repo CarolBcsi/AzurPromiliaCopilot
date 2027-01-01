@@ -410,17 +410,34 @@ def test_t03_pursuit_guard_never_leaks_into_navigation_after_an_interruption(mon
     assert ui._mg_purification is None
 
 
-def test_a_beast_in_the_mist_is_known_by_its_level_and_the_red_line(monkeypatch):
+@pytest.mark.parametrize('scale', [.61, 1., 1.7, 3.])
+def test_a_beast_in_the_mist_is_known_by_its_level_and_the_red_line(monkeypatch, scale):
     # PL20128 JP 01-01 12:56:13: no dark frame is left around the bar
     from tasks.combat.enemy import enemy_bars
+    from tasks.kibo.plate import KiboPlate
 
     mist = np.full((720, 1280, 3), (140, 155, 190), np.uint8)
-    beast = mist.copy()
-    beast[261:264, 400:466] = 235, 70, 70
-    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, tracker: [SimpleNamespace(icon=(439, 251))])
-    assert not enemy_bars(beast)
+    level = KiboPlate((round(600 + 24 * scale), round(250 - 2 * scale)), .8, scale=scale, level=True)
+    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, tracker: [level])
+
+    def line(begin, wide, down, high=2.5, colour=(235, 70, 70), track=True):
+        """Of a bar, in px of a far plate from the middle of the 「Lv.」"""
+        image = mist.copy()
+        rows = slice(round(250 + down * scale), round(250 + down * scale) + max(round(high * scale), 1))
+        if track:
+            image[rows, round(600 - 20 * scale):round(600 + 50 * scale)] = 90, 95, 110
+        image[rows, round(600 + begin * scale):round(600 + (begin + wide) * scale)] = colour
+        return image
+
+    beast = line(-20, 66, 9, track=False)
     (bar,) = camps.mist_bars(beast)
-    assert (bar.x, bar.w) == (400, 66) and abs(bar.y - 261) <= 1
-    assert not camps.mist_bars(mist)
+    assert abs(bar.x - 600 + 20 * scale) <= 2 and abs(bar.w - 66 * scale) <= 2 and abs(bar.y - 250 - 9 * scale) <= 1
+    assert scale > 1 or not enemy_bars(beast)
+    # A fifth of its HP left, and a card over the beginning of the bar
+    assert len(camps.mist_bars(line(-20, 13, 9))) == len(camps.mist_bars(line(5, 40, 9))) == 1
+    # Nothing, the red signs below the bar, a red spot that is no bar, the green bar of an ally in its red glow
+    for image in (mist, line(-20, 66, 20), line(-20, 13, 9, track=False), line(0, 13, 9),
+                  line(-20, 66, 9, colour=(60, 220, 160))):
+        assert not camps.mist_bars(image)
     monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, tracker: [])
     assert not camps.mist_bars(beast) and not camps.mist_bars(None)

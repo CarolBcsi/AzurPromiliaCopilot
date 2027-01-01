@@ -16,7 +16,9 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.goal_line import behind_goal
-from tasks.kibo.plate import kibo_level_plates
+from tasks.kibo.plate import (
+    FILL_ASIDE, FILL_HEIGHT, FILL_LEFT, FILL_LONG, FILL_SHORT, FILL_SIZES, FILL_Y, LEVEL_ICON, has_bar,
+    kibo_level_plates)
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -25,6 +27,8 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 CATCH_SECONDS = 480
 # Metres from where the guards spawn within which she sees that nobody is there
 SPAWN_SEEN_M = 4.
+# Right end of a full HP bar from the middle of its 「Lv.」, px on a far plate: 52 at most of 60 in the mist of PL20127
+MIST_BAR_RIGHT = 60
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = behind_goal(Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT'), 'clean_monster')
 OCR_WAVE_TOTAL = behind_goal(Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL'), 'clean_monster')
@@ -102,7 +106,9 @@ def close_ring_at(frame):
 def mist_bars(frame):
     """
     The 凶兽 in the grey mist of a T03 field. It shines through the dark frame of their bars, enemy_bars() saw 2 of 25
-    pictures with one (PL20128 JP 01-01 12:56). Their 「Lv.」 with the red line below it is left.
+    pictures with one (PL20128 JP 01-01 12:56). Their 「Lv.」 with the red line below it is left, where has_bar() knows
+    the bar of a plate of that size: a long line on those rows, or a short one where a bar begins. An enemy with a
+    fifth of its HP left has one of 11 px (PL20127 JP 01-01), 40 of 81 pictures showed none but such.
 
     Returns:
         list[EnemyBar]: The red line of each, near the goals as well
@@ -111,14 +117,23 @@ def mist_bars(frame):
         return []
     found = []
     for level in kibo_level_plates(frame, tracker=False):
-        x, y = level.icon
-        left = max(0, x - 70)
-        r, g, b = cv2.split(frame[y + 4:y + 48, left:x + 90])
+        scale = level.scale
+        x, y = (at - off * scale for at, off in zip(level.icon, LEVEL_ICON))
+        left, top = (max(int(at), 0) for at in (
+            x + (FILL_LEFT[-1] - FILL_ASIDE - 2) * scale, y + (FILL_Y[0] - FILL_HEIGHT[1]) * scale))
+        r, g, b = cv2.split(frame[top:int(y + 2 * FILL_Y[1] * scale), left:int(x + MIST_BAR_RIGHT * scale)])
         red = ((r > 170) & (cv2.subtract(r, g) > 90) & (cv2.subtract(r, b) > 90)).astype(np.uint8)
-        line = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((1, 31), np.uint8))
-        if line.any():
-            u, v, w, h = cv2.boundingRect(line)
-            found.append(EnemyBar(left + u, y + 4 + v, w, h))
+        lines = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((1, max(int(FILL_SHORT * scale), 3)), np.uint8))
+        for u, v, w, h, _ in cv2.connectedComponentsWithStats(lines)[2][1:].tolist():
+            begin, middle = (left + u - x) / scale, (top + v + h / 2 - y) / scale
+            if not (h <= FILL_HEIGHT[1] * scale and FILL_Y[0] * FILL_SIZES[-1] <= middle <= FILL_Y[1]):
+                continue
+            # The red glow around the green bar of an ally is a hair of 1 px there
+            short = (h >= FILL_HEIGHT[0] * scale and any(abs(begin - start) <= FILL_ASIDE for start in FILL_LEFT)
+                     and has_bar(frame, level))
+            bar = EnemyBar(left + u, top + v, w, h)
+            if (w >= FILL_LONG * scale or short) and bar not in found:
+                found.append(bar)
     return found
 
 
