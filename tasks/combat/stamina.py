@@ -121,6 +121,8 @@ class CombatStamina(UI):
     def chest_read_price(self, known=0):
         """
         Read the price on the chest popup, 可能获得的奖励如下(获取宝箱需要消耗 30), that of the selected multiplier.
+        On JP 獲得可能な報酬一覧（宝箱の獲得には30を消費）, at a weekly boss 獲得可能な報酬(獲得時消費:40):
+        not read until 01-01, the chest of a won fight was given up.
 
         Args:
             known (int): The price it should be, the icon before it may be read as a leading 6, e.g. "630"
@@ -129,7 +131,7 @@ class CombatStamina(UI):
             int | None: None if not read
         """
         text = Ocr(self.chest_cost_area(), name='ChestCost').ocr_single_line(self.device.image)
-        res = re.search(r'(?:消耗|獲得には)\D*(\d+)', text.replace(' ', ''))
+        res = re.search(r'(?:消耗|獲得には|消費)\D*(\d+)', text.replace(' ', ''))
         if not res:
             return None
         price = int(res.group(1))

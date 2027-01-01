@@ -379,3 +379,24 @@ class TestChestAccountingAndSafety:
 
         assert seen_mults == [1, 1, 3]
         assert d.combat_chest_multiplier == 1
+
+
+@pytest.mark.parametrize('text, known, price', [
+    ('可能获得的奖励如下(获取宝箱需要消耗 30)', 30, 30),
+    ('可能获得的奖励如下(获取宝箱需要消耗630)', 30, 30),
+    ('獲得可能な報酬一覧（宝箱の獲得には30を消費）', 30, 30),
+    ('宝箱の獲得には原初の潮を30消費します', 30, 30),
+    # JP weekly boss 01-01: not read, the chest was given up
+    ('獲得可能な報酬(獲得時消費:40)', 40, 40),
+    ('獲得可能な報酬(獲得時消費40)', 40, 40),
+    ('獲得可能な報酬', 40, None),
+])
+def test_chest_price_text(monkeypatch, text, known, price):
+    from types import SimpleNamespace
+
+    from tasks.combat import stamina
+
+    monkeypatch.setattr(stamina.Ocr, 'ocr_single_line', lambda self, image: text)
+    main = Combat.__new__(Combat)
+    main.device = SimpleNamespace(image=None)
+    assert main.chest_read_price(known) == price

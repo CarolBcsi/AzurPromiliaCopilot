@@ -42,7 +42,7 @@ class TestBigmapJP:
         main = BigMap.__new__(BigMap)
         main.device = SimpleNamespace(image=image_load(f'collection/map/jp_bigmap_{frame}.webp'))
         monkeypatch.setattr(main, 'appear', lambda asset: False)
-        assert main.bigmap_plane() == plane
+        assert main.bigmap_plane().id == plane
 
     @image('map/jp_bigmap_marker.webp')
     def test_marker_panel(self, main: UI):

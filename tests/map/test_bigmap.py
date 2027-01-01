@@ -92,8 +92,8 @@ class TestPage:
 
     @pytest.mark.parametrize('name, lang', [('map/bigmap/mark', 'cn'), ('map/jp_bigmap_marker', 'jp')])
     def test_filter(self, clock, name, lang):
-        # 筛选 / フィルター (JP 12-30: Unknown ui page): its icons put on the same panel in place of the red bin, closed by
-        # a tap on the map
+        # 筛选 / フィルター (JP 12-30: Unknown ui page): its icons put on the same panel in place of the red bin,
+        # closed by a tap on the map
         opened = image_load(os.path.join(ROOT, 'collection', f'{name}.webp')).copy()
         opened[36:400, 890:1270] = opened[70, 1100]
         opened[214:306, 922:956] = image_load(os.path.join(ROOT, 'assets/map/bigmap/BIGMAP_FILTER_CHECK.webp'))
