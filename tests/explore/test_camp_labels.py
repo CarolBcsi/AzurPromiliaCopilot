@@ -189,7 +189,7 @@ def test_jp_names_are_kana_and_every_kibo_camp_knows_its_own(camp, monkeypatch):
 
 
 def test_a_jp_guard_is_known_without_the_dots_and_the_small_vowel(monkeypatch):
-    read = ('ポポテイ', 'ポポテ', 'ボポテ', 'ポボテ', '术ポテ', '水水テ', '末ポテ')
+    read = ('ポポテイ', 'ポポテ', 'ボポテ', 'ポボテ', '术ポテ', '水水テ', '末ポテ', 'ポポラ', 'ポ末ラ')
     monkeypatch.setattr(lang, 'GAME_LANG', 'jp')
     names, every = {'ポポティ': 500357}, species_names()
     assert all(guard_of(text, names, every) == 500357 for text in read)

@@ -219,14 +219,16 @@ def _plain(text):
 def guard_of(text, names, every):
     """
     name_of() for the guards of a camp. On JP the dots of a far plate and a small ィ at the end are lost on two pictures
-    of three: ポポティ came as ポポテ, ボポテ, 术ポテ and 水水テ (PL20313, 01-01 12:44). Such a name counts if no other
-    species is left with the same letters.
+    of three: ポポティ came as ポポテ, ボポテ, 术ポテ and 水水テ (PL20313, 01-01 12:44), and as ポポラ with ティ in one
+    (13:02:50). Such a name counts if no other species is left with the same letters.
     """
     kibo = name_of(text, names, every)
     if kibo is not None or game_lang() != 'jp' or len(text) < 3:
         return kibo
     text = _plain(text)
-    close = [name for name in every if text == _plain(name) or name[-1] in JP_SMALL and text == _plain(name[:-1])]
+    looks = {text, text[:-1] + 'テイ'} if text[-1] == 'ラ' else {text}
+    close = [name for name in every
+             if _plain(name) in looks or name[-1] in JP_SMALL and text == _plain(name[:-1])]
     return names.get(close[0]) if len(close) == 1 else None
 
 
