@@ -1132,7 +1132,7 @@ class KiboCatchUI(UI):
                         checked = self._card_number_up(image, index, button.area, selected)
                         if prior is None:
                             # A clipped leading digit must not turn into a cached shortage on the first look.
-                            number = checked if 0 < checked <= number else 0
+                            number = self._card_number_first(image, button.area, number, checked)
                         elif checked in (prior, prior - 1):
                             number = checked
                         elif checked != number:
@@ -1199,6 +1199,42 @@ class KiboCatchUI(UI):
         _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
         return Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
             cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB))
+
+    @staticmethod
+    def _card_number_first(image, area, number, checked):
+        """
+        The count of the selected card on the first look, from two ways to read it
+
+        Args:
+            image: Screenshot, RGB
+            area (tuple): Of CARD_BIG on it
+            number (int): As it is read from the picture
+            checked (int): By _card_number_up(), 0 if it reads nothing
+
+        Returns:
+            int: 0 if the two do not fit
+        """
+        if checked >= number:
+            return number if checked == number else 0
+        # 837 and 37: the border of the card was read as a digit
+        if checked > 0 and str(number).endswith(str(checked)):
+            return checked
+        # The text of a soft or dark picture is below the fixed level of _card_number_up(): nothing is left of it, or
+        # 11 of 119. Live 01-01, a JP player: 133 in each of 1357 looks and no throw for a day. The level is taken from
+        # the picture itself then, and two of three levels have to tell the same as the plain reading
+        x1, _, x2, y2 = area
+        crop = image[max(y2 + 5, 0):y2 + 21, max(x1 - 3, 0):x2 + 4]
+        if number <= 0 or not crop.size:
+            return 0
+        text = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC).min(axis=2)
+        low, high = np.percentile(text, (50, 99))
+        same = 0
+        for part in (0.5, 0.6, 0.7):
+            _, mask = cv2.threshold(text, low + part * (high - low), 255, cv2.THRESH_BINARY_INV)
+            read = Digit((0, 0, text.shape[1], text.shape[0]), name='OCR_CARD_SOFT').ocr_single_line(
+                cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB))
+            same += read == number
+        return number if same >= 2 else 0
 
     @staticmethod
     def card_choose(slots, card='cheapest', reserve=0, min_index=0, level=0):

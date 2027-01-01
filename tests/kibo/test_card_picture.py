@@ -281,3 +281,30 @@ def test_one_card_of_a_colour_is_told_by_its_picture(tmp_path):
     record.update_slots(column(('珍贵', 12, True), ('无瑕', 3, False), ('幻彩', 2, False)), known_zero_before=True)
     assert record.count(kind('无瑕')) == 3 and record.count(kind('鎏光')) == 0
     assert not record.has(CHROMATIC) or record.count(CHROMATIC) == 0
+
+
+@image('kibo/starlink_day.webp')
+def test_count_of_the_selected_card_on_a_soft_or_dark_picture(main: KiboCatchUI):
+    """Live 01-01, a JP player on an emulator: 133 gold cards were read as 0 in each look, no card was thrown all day"""
+    for file, count in (('hp_high', 119), ('full_beside', 235), ('never_caught', 234), ('butterfly_locked', 50)):
+        sharp = cv2.cvtColor(
+            imread(os.path.join(str(env.PROJECT_ROOT), f'collection/kibo/starlink_{file}.webp')), cv2.COLOR_BGR2RGB)
+        for size, light in ((1, 1), (1, .8), (1, .65), (.85, 1), (.75, 1), (.75, .8)):
+            soft = cv2.resize(sharp, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+            soft = cv2.resize(soft, (1280, 720), interpolation=cv2.INTER_LINEAR)
+            main._card_counts = None
+            main.device.image = np.clip(soft * light, 0, 255).astype(np.uint8)
+            assert [slot.count for slot in main.starlink_cards() if slot.selected] == [count], (file, size, light)
+
+
+def test_first_look_at_a_count_needs_two_readings_that_fit():
+    black = np.zeros((720, 1280, 3), np.uint8)
+    area = (49, 182, 99, 260)
+    first = KiboCatchUI._card_number_first
+    assert first(black, area, 133, 133) == 133
+    # The border of the card as a digit more
+    assert first(black, area, 837, 37) == 37
+    # A digit that was clipped, nothing on the picture that tells the same again
+    assert first(black, area, 37, 137) == 0
+    assert first(black, area, 133, 0) == 0
+    assert first(black, area, 0, 37) == 0
