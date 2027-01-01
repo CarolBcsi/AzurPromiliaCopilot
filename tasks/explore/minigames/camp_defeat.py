@@ -113,8 +113,14 @@ CLEAR_M = 8.
 WATCH_FLOOR_M = 4.
 # Seconds between two readings of the name of a boss bar that stays
 BAR_READ_SECONDS = 1.5
-# Result of a bout that somebody joined who is not fought
+# Result of a bout that somebody joined who is not fought, and of one that lost the camp
 LEAVE = 'leave'
+STRAYED = 'strayed'
+# Metres from the guards beyond which a bout without an enemy on the screen for so many seconds is over, and seconds
+# between two looks at the map for it
+STRAY_FROM = 22.
+STRAY_QUIET = 3.
+STRAY_EVERY = .8
 # Seconds a clear special-kibo scan (census and big map) covers the following bouts
 SCAN_FRESH = 60.
 
@@ -339,7 +345,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 ui._mg_move_to(spec.plane, reward, threshold=3., speed='run', allow_fly=False, timeout=12.)
             bouts += 1
             fought = True
-            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
+            outcome = _bout(ui, spec, guard, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
             if outcome is not None:
                 return outcome
             # PL20288 11:46-11:47: three answering bouts came back 'win' with the Lv.68 ELITE still fighting at 75 %,
@@ -431,7 +437,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         if reading.status == COMBAT:
             # The approach woke the guards: answer them
             fought = True
-            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
+            outcome = _bout(ui, spec, guard, bouts, provoke=False, deadline=deadline, proven=_proven(seen, guard))
             if outcome is not None:
                 return outcome
             continue
@@ -440,7 +446,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
         fought = True
         seen.update(reading.twice)
-        outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline, proven=_proven(seen, guard))
+        outcome = _bout(ui, spec, guard, bouts, provoke=True, deadline=deadline, proven=_proven(seen, guard))
         if outcome is not None:
             return outcome
     if not bouts:
@@ -655,6 +661,45 @@ def _guards_alone(ui):
         ui._mg_stranger = None
 
 
+@contextmanager
+def _near_camp(ui, spec, guard):
+    """
+    Ends the bout when she is far from the guards and nothing fights her. JP 01-01 15:56:11 PL20313: after the turn to
+    the guard she ran ahead with no finger on the stick, 50 m in 12 s, until the search pushed it. Nobody was there, and
+    the visit ended 64 m off the camp.
+    A chase of a guard that flees goes on, his bar is in the picture.
+    """
+    from tasks.combat.boss_catch import boss_bar
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    inner = ui._mg_stranger
+    calm = Timer(STRAY_QUIET).start()
+    again = Timer(STRAY_EVERY).start()
+
+    def look(image):
+        if inner is not None:
+            inner(image)
+        if enemy_bars(image, near=True) or boss_bar(image) is not None:
+            calm.reset()
+            return
+        if not calm.reached() or not again.reached():
+            return
+        again.reset()
+        fix = ui.minimap.update(image, rotation=False)
+        if fix.position is None or not fix.local or fix.plane != spec.plane:
+            return
+        metres = math.dist(fix.position, guard[:2])
+        if metres > STRAY_FROM:
+            raise PursuitStopped(f'{metres:.0f} m from the guards and nobody fights', STRAYED)
+
+    ui._mg_stranger = look
+    try:
+        yield
+    finally:
+        ui._mg_stranger = inner
+
+
 def _proven(seen, guard):
     """
     Args:
@@ -671,11 +716,12 @@ def _proven(seen, guard):
                        levels=tuple(sorted({level for _, level in seen})), place=tuple(guard[:2]), metres=CATCH_FROM)
 
 
-def _bout(ui, spec, bouts, provoke, deadline, proven=None):
+def _bout(ui, spec, guard, bouts, provoke, deadline, proven=None):
     """
     One FieldCombat bout, provoked at a verified guard or answering the guards' attack.
 
     Args:
+        guard (tuple): The guard object, world (x, z, y)
         proven (ProvenEnemy | None): Guards whose names were read
 
     Returns:
@@ -687,12 +733,17 @@ def _bout(ui, spec, bouts, provoke, deadline, proven=None):
                 f'chest before: {chest_state(ui)}')
     ui._mg_provoked = True
     try:
-        with _guards_alone(ui) if camp_roster(spec).fights else nullcontext():
+        with _guards_alone(ui) if camp_roster(spec).fights else nullcontext(), _near_camp(ui, spec, guard):
             result = ui.field_fight(provoke=provoke, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
                                     shiny_action='abort', proven=proven)
     except PursuitStopped as exc:
         ui.device.screenshot_interval_set()
         logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')
+        if exc.result == STRAYED:
+            # A push ends a run that goes on by itself. Back to the camp from here, as after any bout that led away
+            ui.control_release()
+            ui.joystick.rest()
+            return None
         if exc.result == LEAVE:
             # Away at once: a menu does not open in a fight, and then what attacks is fought back, whoever it is
             # (field_leave_combat). If no teleport works, `_field_turned` keeps it from that until one does

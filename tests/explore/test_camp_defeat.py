@@ -46,7 +46,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     roster = camp_roster.camp_roster(spec)
     reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
     guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
-    ui = SimpleNamespace(bouts=0, chest_count=0, _mg_nobody=None)
+    ui = SimpleNamespace(bouts=0, chest_count=0, _mg_nobody=None, _mg_stranger=None)
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot_interval_set=Mock(),
                                 screenshot=Mock())
     ui.is_in_main = lambda: True
@@ -259,8 +259,9 @@ class _Letters:
     ([(1, '异色幽灯'), None], DONE), ([(1, '星彩的own')], DONE),
     ([(1, 'Lv.63 ELITE'), None] * 3, DONE), ([(1, '')] * 3, DONE), ([(1, 'own')] * 3, DONE)])
 def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome, seconds, auto):
-    from tasks.combat import boss_catch, boss_name
+    from tasks.combat import boss_catch, boss_name, enemy
 
+    monkeypatch.setattr(enemy, 'enemy_bars', lambda image, near: [])
     camp = _camp(monkeypatch, pl=20286, readings=[Reading(camp_catch.COMBAT)],
                  chest=lambda bouts: OPEN if bouts else SEALED)
     ui, own = camp[0], KiboSpecies.find(500180).cn
@@ -290,6 +291,40 @@ def test_pl20286_a_stranger_that_joins_is_not_struck(monkeypatch, bars, outcome,
     assert (ui.control_release.call_count, ui.joystick_hold.call_count) == (left, left and auto)
     assert ui.field_go_away.call_count == left
     assert ui._mg_stranger is None
+
+
+@pytest.mark.parametrize('bar_until, metres, looks', [(0, 64, 6), (99, 40, 13), (0, 20, 13)])
+def test_a_run_away_from_the_camp_ends_the_bout_unless_an_enemy_is_chased(monkeypatch, bar_until, metres, looks):
+    """JP 01-01 15:56:11 PL20313: no finger on the stick, 5 m a second straight ahead, nobody on the screen"""
+    from tasks.combat import boss_catch, enemy
+
+    camp = _camp(monkeypatch, pl=20313, readings=[GUARDS] * 2)
+    ui, guard = camp[0], camp[-1]
+    clock, out, seconds = [1000.], [0.], []
+    for name in 'perf_counter', 'time', 'monotonic':
+        monkeypatch.setattr(time, name, lambda: clock[0])
+    monkeypatch.setattr(enemy, 'enemy_bars', lambda image, near: [1] if seconds[-1] < bar_until else [])
+    monkeypatch.setattr(boss_catch, 'boss_bar', lambda image: None)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(guard[0] + out[0], guard[1]), camera=90., similarity=.95, inlier=.7, local=True, plane=camp[1].plane)
+    ui._mg_move_to = Mock(side_effect=lambda *a, **k: out.__setitem__(0, 0.))
+    ui.control_release, ui.joystick.rest = Mock(), Mock()
+
+    def fight(**kwargs):
+        if ui.field_fight.call_count == 1:
+            for second in range(13):
+                clock[0] += 1.
+                seconds.append(second)
+                out[0] = min(5. * second, metres)
+                ui._mg_stranger(None)
+        ui.bouts += 1
+        return 'none'
+
+    ui.field_fight.side_effect = fight
+    _run(*camp)
+    # Stopped 5 s after she began to run, 25 m off, and back to the camp for the next bout
+    assert len(seconds) == looks and ui.joystick.rest.call_count == (looks == 6)
+    assert ui._mg_stranger is None and ui._mg_move_to.called and ui.field_fight.call_count == 2
 
 
 def test_a_bout_asks_for_a_stranger_on_every_picture_before_a_hit(monkeypatch):
