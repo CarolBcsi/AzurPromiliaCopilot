@@ -177,10 +177,10 @@ SOUL_CONFIRM = Asset(
 SOUL_GET = Asset(
     path=_path_, name='SOUL_GET',
     button=(1224, 24, 1256, 56),
-    match=Template.match_template_luma,
+    match=Template.match_template_luma_glyph,
     template=lambda: (
         Template(
-            area=(1178, 596, 1216, 634), color=(191, 184, 166)
+            area=(1184, 602, 1210, 628), color=(164, 161, 151)
             # source='~jp_soulget.webp'
         ),
     )

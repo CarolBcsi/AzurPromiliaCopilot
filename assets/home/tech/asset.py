@@ -25,11 +25,11 @@ MENU_GOTO_TECH = Asset(
 # 家园心得: the icon of the card 工业 over the scene (no text)
 TECH_CHECK = Asset(
     path=_path_, name='TECH_CHECK',
-    match=Template.match_template_luma,
-    similarity=0.75,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
-            area=(746, 96, 788, 138), color=(225, 189, 174)
+            area=(752, 102, 782, 132), color=(242, 193, 174)
             # source='~jp_tech_landing.webp'
         ),
     )
@@ -49,11 +49,11 @@ TECH_CLOSE = Asset(
 TECH_GOTO_TREE_1 = Asset(
     path=_path_, name='TECH_GOTO_TREE_1',
     button=(645, 115, 890, 355),
-    match=Template.match_template_luma,
-    similarity=0.75,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
-            area=(746, 96, 788, 138), color=(225, 189, 174)
+            area=(752, 102, 782, 132), color=(242, 193, 174)
             # source='~jp_tech_landing.webp'
         ),
     )
@@ -62,11 +62,11 @@ TECH_GOTO_TREE_1 = Asset(
 TECH_GOTO_TREE_2 = Asset(
     path=_path_, name='TECH_GOTO_TREE_2',
     button=(940, 85, 1185, 325),
-    match=Template.match_template_luma,
-    similarity=0.75,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
-            area=(1040, 64, 1082, 106), color=(193, 211, 155)
+            area=(1046, 70, 1076, 100), color=(194, 214, 144)
             # source='~jp_tech_landing.webp'
         ),
     )
@@ -75,11 +75,11 @@ TECH_GOTO_TREE_2 = Asset(
 TECH_GOTO_TREE_3 = Asset(
     path=_path_, name='TECH_GOTO_TREE_3',
     button=(845, 390, 1090, 630),
-    match=Template.match_template_luma,
-    similarity=0.75,
+    match=Template.match_template_luma_glyph,
+    similarity=0.8,
     template=lambda: (
         Template(
-            area=(943, 368, 985, 410), color=(163, 200, 225)
+            area=(949, 374, 979, 404), color=(171, 212, 239)
             # source='~jp_tech_landing.webp'
         ),
     )

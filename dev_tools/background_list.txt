@@ -56,7 +56,7 @@ gap home/hatch/HATCH_READY.jp 5 pictures of 3 places from 0.98 on, anything else
 gap home/hub/HARVEST_CLOSE the X of other panels is next; 6 pictures of 4 places from 0.99 on, anything else up to 0.81
 gap home/hub/MENU_GOTO_HOME.2 91 pictures of 34 places from 0.88 on, anything else up to 0.73
 gap home/scene/SCENE_CHECK.jp the Chinese name of the house is next; 13 pictures of 3 places from 0.93 on, anything else up to 0.78
-gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.89 on, anything else up to 0.47
+gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.86 on, anything else up to 0.68
 gap kibo/catch/CATCH_NOTICE 14 pictures of 9 places from 0.87 on, anything else up to 0.60
 gap kibo/catch/STARLINK_SUCCESS.2 see-through and moving; 7 pictures of 7 places from 0.68 on, anything else up to 0.60
 gap kibo/catch/STARLINK_SUCCESS.3 see-through and moving; 8 pictures of 7 places from 0.67 on, anything else up to 0.60
@@ -99,6 +99,7 @@ once battle_pass/CLAIM_ALL
 once battle_pass/LEVEL_UP
 once battle_pass/LEVEL_UP.jp
 once battle_pass/SEASON_START
+once battle_pass/SOUL_GET the page of a 灵子 has its own light art, gold and lilac seen: 0.99 or more
 once combat/finish/CRISIS_STATISTICS.jp
 once combat/finish/MAIN_RESULT_AGAIN
 once combat/finish/MAIN_RESULT_AGAIN.jp
@@ -196,9 +197,6 @@ once home/food/FOOD_CHECK.jp
 once home/food/FOOD_STAR
 once home/produce/FORGE_IDLE.jp
 once home/produce/PRODUCE_LOCKED
-once home/scene/SEED_SHOP_CHECK.jp
-once home/tech/TECH_CHECK
-once home/tech/TECH_CHECK.jp
 once kibo/catch/CATCH_NOTICE.jp
 once kibo/catch/LOCK_BONUS.jp
 once kibo/catch/LOCK_BONUS.jp.2
@@ -223,8 +221,12 @@ once training/TRAINING_HERO_CLEAR
 once training/TRAINING_HERO_CLEAR.2
 once training/TRAINING_HERO_CLEAR.3
 once trial/LEVEL_PAGE_1
+once trial/LEVEL_PAGE_1.jp.2 the page has its own dark art; beside LEVEL_PAGE_1.jp for a client with another font
 once trial/LEVEL_PAGE_2
+once trial/LEVEL_PAGE_2.jp.2 as LEVEL_PAGE_1.jp.2
 once trial/LEVEL_PAGE_3
+once trial/LEVEL_PAGE_3.jp.2 as LEVEL_PAGE_1.jp.2, locked
+once trial/LEVEL_PAGE_3.jp.3 as LEVEL_PAGE_1.jp.2, unlocked
 once trial/MAP_LEVEL_3
 once trial/MAP_LEVEL_3.jp
 once trial/TRIAL_AUTO_EXIT.jp
@@ -396,7 +398,6 @@ dark base/popup/GUIDE_SPOT
 dark base/popup/KIBO_EXCHANGE_CHECK
 dark base/popup/KIBO_EXCHANGE_CHECK.jp
 dark codex/CODEX_STRIP_NO
-dark codex/shop/SHOP_CHECK.jp
 dark crisis/page/CRISIS_CHECK
 dark crisis/page/CRISIS_CHECK.2
 dark crisis/page/CRISIS_CHECK.jp
@@ -470,11 +471,9 @@ dark home/hatch/SHOWCASE_CLOSE.jp
 dark home/hub/HOME_GOTO_BUILDING
 dark home/hub/HOME_GOTO_BUILDING.jp
 dark home/hub/HOME_GOTO_SALE
-dark home/hub/HOME_GOTO_SALE.jp
 dark home/order/ORDER_MATERIAL
 dark home/order/ORDER_MATERIAL.jp
-dark home/tech/TECH_CHECK.2
-dark home/tech/TECH_CHECK.jp.2
+dark home/sale/SALE_CHECK a button on the paper of the panel, 8 pictures on both clients from 0.99 on
 dark home/tech/TECH_CLOSE
 dark kibo/box/BOX_DIALOG_CHECK
 dark kibo/box/RELEASE_PAGE_CHECK
@@ -498,9 +497,6 @@ dark settings/SETTINGS_GOTO_OTHER
 dark settings/SETTINGS_MINIMAP_LOCK_LABEL
 dark settings/SETTINGS_MINIMAP_LOCK_LABEL.jp
 dark shop/world/WORLD_SHOP_CHECK
-dark shop/world/WORLD_SHOP_CHECK.4
-dark shop/world/WORLD_SHOP_CHECK.jp
-dark shop/world/WORLD_SHOP_CHECK.jp.2
 dark shop/world/WORLD_SHOP_UNI
 dark story/quest/QUEST_TRACKED_ROW
 dark team/KIBO_PICK_HOUSE

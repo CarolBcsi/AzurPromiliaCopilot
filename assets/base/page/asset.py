@@ -110,7 +110,7 @@ MENU_CHECK = Asset(
     button=(1060, 522, 1120, 550),
     template=lambda: (
         Template(
-            frame=2, area=(380, 94, 492, 122), color=(127, 144, 154)
+            frame=2, area=(380, 94, 492, 122), color=(127, 144, 154), match=Template.match_template_luma_glyph
             # source='~jp_menu.webp'
         ),
         Template(
