@@ -16,7 +16,7 @@ from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.kiboduel.master import MASTER_AFTER_DUEL, MASTER_NAME_ROW, master_of, master_row, quest_names
 from tasks.kiboduel.record import DuelRecord
 from tasks.story.keywords import Quest
-from tasks.story.side_journal import JOURNAL_AREA, OCR_JOURNAL_LIST, TrackedNote, quests_listed, rows_moved
+from tasks.story.side_journal import JOURNAL_AREA, OCR_JOURNAL_LIST, TrackedNote, is_quest, quests_listed, rows_moved
 
 TERARA = master_of(DuelArea.find(103))
 BOX = (850, 340, 1000, 365)
@@ -221,6 +221,42 @@ class TestVisit:
     def test_still_in_the_log(self, log):
         main = Visit(['talk'], log=(LISTED, log))
         assert main.duel_master(TERARA, DuelRecord(FakeFile())) == (False, 0)
+
+    def test_the_next_one_is_in_the_log(self):
+        # Live 01-01: ·三 was there as soon as ·二 was done, and the run ended before the next look at the duel map
+        second = master_of(next(a for a in DuelArea.instances.values() if a.quest_cn == '新芽山谷强者对决·二'))
+        before, after = ([*GONE, f'新芽山谷强者对决·{n}', '新芽山谷'] for n in '二三')
+        for last, done in ((after, True), (before, False), ([*GONE, '新芽山谷强者对决·一'], True),
+                           # ·一 read as a dash, a number not read: it may be the one just played
+                           ([*GONE, '新芽山谷强者对决'], False)):
+            record = DuelRecord(FakeFile())
+            record.blocked_set(['赫露娅'], ['新芽山谷强者对决·二', '弗利斯强者对决·一'])
+            main = Visit(['duel', 'talk'], ['victory'], log=(before, last))
+            assert main.duel_master(second, record) == (done, 1), last
+            assert record.quests == ['新芽山谷强者对决·二', '弗利斯强者对决·一'][done:]
+            assert record.blocked == ['赫露娅'] and main.tracked == '米蒂的成人礼'
+
+    def test_the_game_tracks_the_next_one(self):
+        # What the player had is put back over it, and nothing stays noted
+        second = master_of(next(a for a in DuelArea.instances.values() if a.quest_cn == '新芽山谷强者对决·二'))
+        main = Visit(['duel', 'talk'], ['victory'], log=(['新芽山谷强者对决·二'], ['新芽山谷强者对决·三']))
+        fight = main.duel_fight
+
+        def fought(stage, record):
+            main.tracked = '新芽山谷强者对决·三'
+            return fight(stage, record)
+        main.duel_fight = fought
+        assert main.duel_master(second, DuelRecord(FakeFile())) == (True, 1)
+        assert main.tracked == '米蒂的成人礼' and main.track_note().name is None
+
+    def test_every_one_of_a_region(self):
+        # The quests of 新芽山谷 one after the other: the visit knows each by its number, in both languages
+        masters = [m for m in map(master_of, (a for a in DuelArea.instances.values() if a.quest)) if m]
+        for master in masters:
+            assert any(is_quest(master.titles, title) for title in master.titles)
+            for other in masters:
+                if other is not master:
+                    assert all(is_quest(master.titles, title) is False for title in other.titles), (master, other)
 
     def test_lost(self):
         main = Visit(['duel', 'talk'], ['defeat'])

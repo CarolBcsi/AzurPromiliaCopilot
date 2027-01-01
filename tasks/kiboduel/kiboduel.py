@@ -22,7 +22,7 @@ from tasks.kiboduel.record import DuelRecord
 from tasks.login.login import Login
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
-from tasks.story.side_journal import quests_listed
+from tasks.story.side_journal import is_quest, quests_listed
 
 # 燎焰, a duelist of 新芽山谷 a short walk from the landing 狼嚎平原·星脉节点: his first challenge (kibo_duel 1001)
 # can always be taken again, the duel the quotas are taken part in when no challenge is left
@@ -610,10 +610,14 @@ class KiboDuel(DuelMaster):
         done = False
         if talked:
             listed = self.journal_read()
-            done = listed is not None and not quests_listed(listed, master.names)
-        if done and master.final:
-            # The duel map does not go on: it would name him again
-            record.left_to_player(master.stage, 'over')
+            # A line that may be this one or the next one of the region does not tell
+            done = listed is not None and all(is_quest(master.titles, line) is False for line in listed)
+        if done:
+            # The run may end before the next look at the duel map (duel_blocked_report)
+            record.blocked_set(record.blocked, [name for name in record.quests if name not in master.titles])
+            if master.final:
+                # The duel map does not go on: it would name him again
+                record.left_to_player(master.stage, 'over')
         if pending:
             self.master_skip_log(master, *([master.last] if done else [master.first, master.last]))
         logger.attr('DuelMaster', f'{master.cn}: {"done" if done else "not done"} after {joined} duels')

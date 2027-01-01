@@ -82,6 +82,8 @@ class Master:
     # that have a row of the same text (忒拉拉 has 了解奇波对决 in 奇波对决地区等级, too)
     names: Tuple[str, ...] = ()
     others: Tuple[str, ...] = ()
+    # Its own name with the number: 新芽山谷强者对决·三 is in the log as soon as ·二 is done (live 01-01)
+    titles: Tuple[str, ...] = ()
     # Story ids of the talk before the duel and of the one after it
     first: Tuple[int, ...] = ()
     last: Tuple[int, ...] = ()
@@ -176,6 +178,7 @@ def master_of(gate):
     stage = DuelQuestStage.find(stages.pop())
     return Master(quest=quest.id, cn=quest.cn, stage=stage.id, plane=plane, position=(x, z), height=y,
                   talk=tuple(dict.fromkeys(talk)), duel=tuple(dict.fromkeys(duel)), names=quest_names(quest),
+                  titles=tuple(name for name in (quest.cn, quest.jp) if name),
                   others=tuple(name for other in sorted(others) for name in quest_names(Quest.find(other))),
                   named=tuple(row.format(name) for row, name in zip(MASTER_NAME_ROW, (stage.cn, stage.jp)) if name),
                   levels=tuple(s.recommend_level for cls in (DuelStage, DuelQuestStage) for s in cls.instances.values()
