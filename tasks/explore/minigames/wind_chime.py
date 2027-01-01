@@ -12,7 +12,9 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_KIBO
 from tasks.explore.minigames.camps import _close_plate
-from tasks.map.control.waypoint import Waypoint
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController, Waypoint
+from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 ENTRY_ROWS = ('风铃草', '光点群息灵', '调查', '調べる')
@@ -332,9 +334,9 @@ def _walk(ui, spec, pos):
         ui.map_mount = mount
 
 
-def _direct(ui, pos):
+def _direct(ui, pos, timeout=8.):
     """Run straight at a flower. `end=False` lets the walk jump when it makes no progress."""
-    waypoint = Waypoint(pos[:2], threshold=1.2, height=pos[2], speed='run', timeout=8., precise=True)
+    waypoint = Waypoint(pos[:2], threshold=1.2, height=pos[2], speed='run', timeout=timeout, precise=True)
     ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
     try:
         with ui.joystick:
@@ -347,6 +349,25 @@ def _direct(ui, pos):
 def _near(ui, pos, radius):
     fix = _position(ui)
     return fix is not None and math.dist(fix.position, pos[:2]) <= radius
+
+
+def _hop_at(ui, pos):
+    """
+    Short jumps straight at a flower above her. PL10114 flower 15 is 2.5 m up a leaning trunk with a bush before it. JP
+    01-01 12:52:43: sliding along both is progress for a run, it jumped after 12 s and the melody was over.
+    """
+    for _ in range(4):
+        fix = _position(ui)
+        if fix is None or fix.camera is None:
+            ui._mg_settle(.3)
+            continue
+        if not ui.is_in_main() or ui.is_field_combat():
+            return False
+        walk_pulse(ui.device, bearing(fix.position, pos) - (fix.camera + GotoController.CONE_OFFSET), 450, hop=True)
+        ui._mg_settle(.5)
+        if _near(ui, pos, .9):
+            return True
+    return False
 
 
 def _climb(ui, spec, pos):
@@ -387,6 +408,9 @@ def run_trail(ui, spec, start, path):
             batch.clear()
             if gap:
                 reached = _climb(ui, spec, pos)
+            elif off_mesh(walk, pos) and pos[2] - previous[2] > 1.5:
+                reached = _direct(ui, pos, timeout=3.)
+                reached = _hop_at(ui, pos) or reached or _direct(ui, pos)
             elif off_mesh(walk, pos):
                 # Nothing to plan to: run at it again, the second run jumps again.
                 reached = _direct(ui, pos) or _direct(ui, pos)

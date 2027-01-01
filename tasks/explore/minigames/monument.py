@@ -1166,7 +1166,7 @@ class MonumentSquare:
     def _colour(self, ahead=False):
         """
         Returns:
-            bool | None: If the pillar she looks at is up, the same on two pictures in a row, None without such two in 4 s
+            bool | None: If the pillar she looks at is up, the same on two pictures in a row, None without such two
         """
         previous = None
         for _ in self.ui.loop(skip_first=False, timeout=4.):
@@ -1209,8 +1209,8 @@ class MonumentSquare:
 
     def _other_row(self, step):
         """
-        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by, or the game did not take
-        the tap. The pillar tells: put it back if it changed, or if nothing can be read of it.
+        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by, or the tap was not
+        taken. The pillar tells: put it back if it changed, or if nothing can be read of it.
 
         Returns:
             bool: If it is as before, and the push can be tried again

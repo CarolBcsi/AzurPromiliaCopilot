@@ -327,7 +327,7 @@ def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, 
         visited.extend(p for p, _ in batch)
         return True
 
-    def run_at(_, pos):
+    def run_at(_, pos, timeout=8.):
         visited.append(pos)
         straight.append(path.index(pos) + 1)
         return True
@@ -343,13 +343,37 @@ def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, 
     ui._mg_move_to.side_effect = move_to
     ui.minimap.update.return_value = _fix(path[0][:2])
     monkeypatch.setattr(wind, '_direct', run_at)
+    hops = []
+    monkeypatch.setattr(wind, '_hop_at', lambda ui, pos: hops.append(path.index(pos) + 1) or True)
     monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
     monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
     assert wind.run_trail(ui, spec, spec.object_world_pos(spec.objects_by_tag('qikbo')[0]), path) == DONE
     assert visited == path
     assert straight == direct
     assert slow == walked
+    # Only the one up the trunk, JP 01-01 12:52:43
+    assert hops == [15] * (pl == 10114)
     assert ui.map_mount is True
+
+
+@pytest.mark.parametrize('hits, reached', [(1, True), (3, True), (9, False)])
+def test_t06_short_jumps_at_the_flower_up_the_trunk(monkeypatch, hits, reached):
+    ui = _ui()
+    flower = wind.flowers(minigame_spec(10114))[-1]
+    pulses = []
+
+    def pulse(_device, heading, _ms, hop):
+        pulses.append((heading, hop))
+        if len(pulses) == hits:
+            ui.minimap.update.return_value = _fix((flower[0] + .4, flower[1]))
+
+    ui.minimap.update.return_value = _fix((flower[0] + 2., flower[1]))
+    monkeypatch.setattr(wind, 'walk_pulse', pulse)
+    assert wind._hop_at(ui, flower) is reached
+    assert len(pulses) == min(hits, 4) and all(hop for _, hop in pulses)
+    ui.is_field_combat.return_value = True
+    ui.minimap.update.return_value = _fix((flower[0] + 2., flower[1]))
+    assert not wind._hop_at(ui, flower)
 
 
 def test_t06_every_flower_stands_on_its_board():
@@ -399,7 +423,8 @@ def test_t06_a_held_up_last_flower_still_looks_for_the_chest(monkeypatch):
     ui._mg_sprint_batch.return_value = True
     ui.minimap.update.return_value = _fix((path[-1][0] + 1.9, path[-1][1]))
     monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
-    monkeypatch.setattr(wind, '_direct', lambda ui, pos: pos != path[-1])
+    monkeypatch.setattr(wind, '_direct', lambda ui, pos, timeout=8.: pos != path[-1])
+    monkeypatch.setattr(wind, '_hop_at', lambda ui, pos: False)
     monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
     assert wind.run_trail(ui, spec, spec.pos, path) == DONE
     ui.minimap.update.return_value = _fix((path[-1][0] + 4., path[-1][1]))
