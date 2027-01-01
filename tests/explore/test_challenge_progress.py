@@ -488,13 +488,16 @@ def test_pl10220_matches_build_twice_before_clicking(monkeypatch, labels, succes
     ui._has_nav_context = lambda: False
     ui.nav_gate_at = lambda *a: None
     ui.nav_flight_clear_of_gates = lambda *a: False
-    ui._mg_face_nearby = lambda *a: None
+    turns = []
+    ui._mg_face_nearby = turns.append
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
     text = iter(labels)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda image: [
         BoxedResult((789, 351, 960, 377), next(text, ''), .97)])
     assert ui._t16_start(spec, spec.pos) is success
     assert len(clicks) == int(success)
+    # The row of a standing tower ends the search at the first look
+    assert not turns or labels[0] != '拆除祖赞卡之梯'
 
 
 def test_misty_forest_one_discrepancy_keeps_confirmed_music_and_other_clears(tmp_path):

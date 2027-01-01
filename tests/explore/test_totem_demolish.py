@@ -167,3 +167,16 @@ def test_stack_solver_starts_only_at_a_free_pedestal(monkeypatch, cleared):
     monkeypatch.setattr(totem, 'inspect_totem', look)
     assert WorldMinigames.solve_t16_zuzanka_stack(ui, minigame_spec(10224)) == FAILED
     assert look.called == cleared
+
+
+@pytest.mark.parametrize('after, down', [([], True), ([dem.DEMOLISH], False)])
+def test_a_tower_is_down_with_no_row_where_she_stands(monkeypatch, after, down):
+    """JP 01-01 15:47, 10223: it came down behind her back, and the 15 s for the build row ran out"""
+    ui = MagicMock()
+    ui.is_in_main.return_value, ui.is_field_combat.return_value = True, False
+    ui.appear.return_value = False
+    ui.loop.side_effect = lambda **kw: iter(range(30))
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [
+        _row(text) for text in (after if ui.device.click.called else [dem.DEMOLISH])])
+    assert dem.demolish(ui, minigame_spec(10223)) is down
+    ui.device.click.assert_called_once_with(dem.DEMOLISH)

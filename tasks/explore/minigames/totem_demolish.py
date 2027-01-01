@@ -23,6 +23,8 @@ DEMOLISH = '拆除祖赞卡之梯'
 BUILD = '搭建祖赞卡之梯'
 # 拆除 has shown no dialog. Only a dialog with exactly one of these titles, or its JP text, may be confirmed.
 DEMOLISH_TITLES = ('拆除祖赞卡之梯',)
+# Looks without any row, about .35 s apart, after which the tower is taken for gone
+GONE_LOOKS = 14
 
 
 def _entry(ui, spec):
@@ -154,7 +156,9 @@ def demolish(ui, spec):
         return False
     # 23:34:37 (mg-altar7): the tower came down, but with wild plates in view each read took 1.0-1.3 s and the
     # build row was read once (45.85) before the 8 s ran out. Give it 15 s; a plates-only read keeps the count.
-    seen = 0
+    # JP 01-01 15:47, 10223: it came down, and no row at all for 15 s, she stood with her back to the sign. Who starts
+    # the round looks for the build row from all sides and presses no other
+    seen = gone = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(15., count=8)):
         if ui.appear(POPUP_CONFIRM):
             from tasks.explore.minigames.runner import OCR_MG_DIALOG
@@ -170,9 +174,13 @@ def demolish(ui, spec):
             ui.device.key_back()
             return False
         if not ui.is_in_main():
-            seen = 0
+            seen = gone = 0
             continue
         texts = _texts(_rows(ui))
+        gone = 0 if texts else gone + 1
+        if gone >= GONE_LOOKS:
+            logger.info(f'T16 pl={spec.id}: tower down, no row from where she stands')
+            return True
         if DEMOLISH in texts:
             seen = 0
         elif BUILD in texts:

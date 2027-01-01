@@ -352,14 +352,14 @@ class ExtraMinigameSolversMixin:
 
         12-21 20:29 20100 read 堆叠抱枕 twice and left because the hero stood 0.2 m off a recorded pose; 20:27 10222
         stood 1.2 m beside its stump with no row and left. An existing tower offers its teardown, which is not ours
-        to press here.
+        to press here and ends the search (JP 01-01, 10223: twice round the tower for 75 s with that row in view).
         """
         from tasks.explore.minigames.prompt import open_prompt
 
         if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
             return False
         return open_prompt(self, spec, base, ('堆叠抱枕', '搭建祖赞卡之梯'),
-                           refuse=('拆除', '推倒抱枕', '重置', '重新搭建', '宝箱'))
+                           refuse=('拆除', '拆除祖赞卡之梯', '推倒抱枕', '重置', '重新搭建', '宝箱'))
 
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
