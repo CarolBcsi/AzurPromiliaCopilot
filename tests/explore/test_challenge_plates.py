@@ -148,7 +148,8 @@ def test_t03_wave_with_its_own_beasts_around_goes_on(monkeypatch, seen):
     ui.is_combo = lambda: seen == 'bar'
     ui.is_auto_fighting = lambda: False
     monkeypatch.setattr(camps, 'enemy_bars', lambda image: [1] * (seen == 'bar'))
-    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image: [1] * (seen == 'level'))
+    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, **kw: [
+        SimpleNamespace(icon=(600, 300))] * (seen == 'level'))
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
     monkeypatch.setattr(camps, '_purification_guard', lambda ui, *a: SKIP if ui.field_kibo_plates() else None)
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', lambda image: '0')

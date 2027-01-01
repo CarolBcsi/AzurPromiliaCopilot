@@ -408,3 +408,19 @@ def test_t03_pursuit_guard_never_leaks_into_navigation_after_an_interruption(mon
     with pytest.raises(RuntimeError, match='interrupted'):
         camps.clear_camp(ui, spec)
     assert ui._mg_purification is None
+
+
+def test_a_beast_in_the_mist_is_known_by_its_level_and_the_red_line(monkeypatch):
+    # PL20128 JP 01-01 12:56:13: no dark frame is left around the bar
+    from tasks.combat.enemy import enemy_bars
+
+    mist = np.full((720, 1280, 3), (140, 155, 190), np.uint8)
+    beast = mist.copy()
+    beast[261:264, 400:466] = 235, 70, 70
+    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, tracker: [SimpleNamespace(icon=(439, 251))])
+    assert not enemy_bars(beast)
+    (bar,) = camps.mist_bars(beast)
+    assert (bar.x, bar.w) == (400, 66) and abs(bar.y - 261) <= 1
+    assert not camps.mist_bars(mist)
+    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, tracker: [])
+    assert not camps.mist_bars(beast) and not camps.mist_bars(None)

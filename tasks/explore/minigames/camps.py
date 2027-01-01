@@ -13,7 +13,7 @@ from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.goal_line import behind_goal
 from tasks.kibo.plate import kibo_level_plates
@@ -97,6 +97,29 @@ def close_ring_at(frame):
                 if score >= (.60 if label else .73) and abs(u + size // 2 - 38) <= 6 and abs(v + size // 2 - 38) <= 10:
                     return cx, cy, max(w, h)
     return None
+
+
+def mist_bars(frame):
+    """
+    The 凶兽 in the grey mist of a T03 field. It shines through the dark frame of their bars, enemy_bars() saw 2 of 25
+    pictures with one (PL20128 JP 01-01 12:56). Their 「Lv.」 with the red line below it is left.
+
+    Returns:
+        list[EnemyBar]: The red line of each, near the goals as well
+    """
+    if getattr(frame, 'shape', None) != (720, 1280, 3):
+        return []
+    found = []
+    for level in kibo_level_plates(frame, tracker=False):
+        x, y = level.icon
+        left = max(0, x - 70)
+        r, g, b = cv2.split(frame[y + 4:y + 48, left:x + 90])
+        red = ((r > 170) & (cv2.subtract(r, g) > 90) & (cv2.subtract(r, b) > 90)).astype(np.uint8)
+        line = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((1, 31), np.uint8))
+        if line.any():
+            u, v, w, h = cv2.boundingRect(line)
+            found.append(EnemyBar(left + u, y + 4 + v, w, h))
+    return found
 
 
 def _purification_guard(ui, pair_spec=None, landing=None, first=None):
@@ -297,7 +320,7 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
                 # Only enhance the detector's input inside a verified wave HUD. The plate
                 # guards and FieldCombat always use the untouched screenshot.
                 enhanced = cv2.addWeighted(ui.device.image, 1.5, ui.device.image, 0., -85.)
-                combat = bool(enemy_bars(enhanced))
+                combat = bool(enemy_bars(enhanced) or mist_bars(ui.device.image))
         elif waves and combat:
             # A nearby encounter with a red bar is not evidence that the camp has started
             # (PL10044, revisited after opening its chest). Wait for the wave objective.

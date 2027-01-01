@@ -269,6 +269,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._field_lock_other = star is not None and gate.confirmed and not gate.own
         return plates
 
+    def field_enemy_bars(self):
+        bars = super().field_enemy_bars()
+        if not bars and getattr(self, '_mg_purification', None) is not None:
+            from tasks.explore.minigames.camps import mist_bars
+
+            bars = mist_bars(self.device.image)
+        return bars
+
     # callable(image) that raises PursuitStopped if somebody joined the bout that is not to be struck, None outside one
     _mg_stranger = None
 
