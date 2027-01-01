@@ -253,11 +253,12 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     NAV_FLY = True
     # Stop holding FLY_UP when flight stamina drops below this (cruising recovers stamina on hang-fly mounts)
     FLY_STAMINA_CLIMB_MIN = 0.35
-    # A climb of this length on, in seconds, is looked at for something above her: she is held when the scene stands
-    # still for so many looks, half a second apart, then a step aside
+    # A climb of this length on, in seconds, is looked at for something above her: so long at most, she is held when the
+    # scene stands still for so many looks, half a second apart, then a step aside
     FLY_HELD_CLIMB = 4.
+    FLY_HELD_LOOK = 6.
     FLY_HELD_LOOKS = 4
-    FLY_HELD_STEP = 1.2
+    FLY_HELD_STEP = .9
     # Emergency gentle descent if stamina drops dangerously low while airborne
     FLY_STAMINA_LAND_MIN = 0.18
     # Resume climb / takeoff once stamina recovers above this
@@ -1737,34 +1738,34 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                 return self.fly_takeoff(climb_s=climb_s, heading=heading, _fed_retry=True)
 
         if climb_s >= self.FLY_HELD_CLIMB:
-            self._fly_climb_free(climb_s)
-        elif climb_s > 0:
+            climb_s = self._fly_out_from_under(climb_s)
+        if climb_s > 0:
             self._fly_climb_pulse(climb_s)
         return True
 
-    def _fly_climb_free(self, climb_s):
+    def _fly_out_from_under(self, climb_s):
         """
-        A long climb, with an eye on whether she rises at all. JP 01-01, node 迹影崖谷: a rock no mesh tells of hangs
-        over it. 13:57 the takeoff carried her under it, 26.6 s of climbing ended where they began, 15:34 they ended
-        after ten, and both times the flight to 10270 met the rock deck it was to cross. She came in with the open sky
-        behind her: back is the first way tried.
+        The first seconds of a long climb, with an eye on whether she rises at all. JP 01-01 13:57, node 迹影崖谷: the
+        takeoff carried her under the claw of the node, 26.6 s of climbing ended where they began, and the flight to
+        10270 went on below the rock deck it was to cross. Four minutes before, 2 m further on, the same climb rose.
+
+        Returns:
+            float: Seconds of the climb still to do
         """
         turns = [180., 90., -90.]
-        while climb_s > 0:
+        while 1:
             start = time.time()
-            if not self._fly_climb_pulse(climb_s, held=True):
-                return
-            climb_s -= max(time.time() - start - self.FLY_HELD_LOOKS * .5, 0.)
+            if not self._fly_climb_pulse(min(climb_s, self.FLY_HELD_LOOK), held=True):
+                return climb_s - (time.time() - start)
             if not turns:
                 logger.warning('Fly climb: still held from above, flying on as it is')
                 self._nav_count('fly_held')
-                return
+                return 0.
             side = ((self.map_camera or 0.) + turns.pop(0)) % 360.
-            logger.info(f'Fly climb: held from above at {self.minimap.position}, {climb_s:.1f}s to go, '
-                        f'out to {side:.0f}')
+            logger.info(f'Fly climb: held from above at {self.minimap.position}, out to {side:.0f}')
             self.joystick.hold(side, self.FLY_HELD_STEP, run=True)
             if not self.is_flying():
-                return
+                return 0.
 
     def _fly_climb_pulse(self, seconds, held=False):
         """

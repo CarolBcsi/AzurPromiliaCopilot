@@ -1951,13 +1951,12 @@ def test_scene_rests_only_while_nothing_but_the_mount_moves():
     assert not is_scene_resting(sky, sky.copy())
 
 
-@pytest.mark.parametrize('free_after, asides, seconds', [
-    (0, [], 26.6), (1, [180.], 26.6 + 2.), (9, [180., 90., 270.], 4 * 2.)])
-def test_a_long_climb_steps_out_from_under_what_holds_her(monkeypatch, free_after, asides, seconds):
-    """JP 01-01 13:57: 26.6 s of climbing under a hanging rock, and not a metre up."""
+@pytest.mark.parametrize('free_after, asides, left', [(0, [], 20.6), (1, [180.], 20.6), (9, [180., 90., 270.], 0.)])
+def test_a_long_climb_steps_out_from_under_what_holds_her(monkeypatch, free_after, asides, left):
+    """JP 01-01 13:57: 26.6 s of climbing under the claw of a node, and not a metre up."""
     import tasks.map.control.control as ctrl_mod
 
-    clock, looks, moved = [100.], [0], []
+    clock, looks, moved, pulses = [100.], [0], [], []
     nav = _DummyNav()
     nav._flying, nav.nav_fly_has_stamina = True, False
 
@@ -1970,7 +1969,7 @@ def test_a_long_climb_steps_out_from_under_what_holds_her(monkeypatch, free_afte
     monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
     nav.minimap = SimpleNamespace(plane=None, position=(0., 0.))
     nav.map_camera = 0.
-    nav.joystick = SimpleNamespace(fly_up_hold=lambda on: None, fly_vertical_release=lambda: None,
+    nav.joystick = SimpleNamespace(fly_up_hold=lambda on: pulses.append(clock[0]), fly_vertical_release=lambda: None,
                                    hold=lambda side, s, run=False: moved.append(side))
-    nav._fly_climb_free(26.6)
-    assert moved == asides and clock[0] - 100. == pytest.approx(seconds, abs=1.5)
+    assert nav._fly_out_from_under(26.6) == pytest.approx(left, abs=.4)
+    assert moved == asides and len(pulses) == len(asides) + 1
