@@ -34,7 +34,7 @@ TABLET_REACH, PILLAR_REACH = 2.8, 4.
 TABLET_SURE, PILLAR_SURE = 2., 2.8
 # The game draws a thin white line around the object the first row belongs to. px
 OUTLINE_WHITE = 225
-OUTLINE_AREA = (200, 120, 1190, 600)
+OUTLINE_AREA = (200, 120, 1190, 640)
 # What else has thin white lines there: the team, the goals, the rings of the two skills
 OUTLINE_HUD = ((1080, 120, 1190, 330), (200, 220, 330, 330), (925, 355, 1015, 447), (855, 538, 947, 630))
 # The rows, 50 high each and all of them around this height
@@ -61,7 +61,7 @@ def _behind_dots(image):
     return bool(((before * after < 0) & (np.minimum(abs(before), abs(after)) > DOTS_STEP)).mean() >= DOTS_LEAST)
 
 
-def which_actions(here, tablets, pillars, count, outlined=None):
+def which_actions(here, tablets, pillars, count, outlined=None, guess=True):
     """
     JP writes 押す on tablets and pillars alike. Which rows are there follows from the places, their order does not: the
     pillar was first on CN with the tablet nearer (10166, 10173, 20387) and the tablet on 10182, and on 10215 (JP 12-31
@@ -73,6 +73,7 @@ def which_actions(here, tablets, pillars, count, outlined=None):
         pillars (list):
         count (int): Rows on the screen
         outlined (str): outlined_object() of the screen
+        guess (bool): If one row without an outline may be told by the distance alone
 
     Returns:
         list[str | None]: The CN word of each row from the top, None where nobody can tell
@@ -85,7 +86,7 @@ def which_actions(here, tablets, pillars, count, outlined=None):
     if not all(near.values()):
         return [max(near, key=near.get)] * count
     first = outlined
-    if first is None and count == 1:
+    if first is None and count == 1 and guess:
         sure = {tablet: any(math.dist(here, p[:2]) <= TABLET_SURE for p in tablets),
                 pillar: any(math.dist(here, p[:2]) <= PILLAR_SURE for p in pillars)}
         first = next((word for word in sure if sure[word] and sum(sure.values()) == 1), None)
@@ -427,6 +428,8 @@ class MonumentSquare:
         self.solved = 0
         # Rows of JP on the last look that are the same for tablets and pillars
         self.same_rows = 0
+        # If the word of the only row 押す was told by the distance alone
+        self.guessed = False
         # If the view was turned to the pillar, one of a pair
         self.ahead = False
         # The fixed enemy group by the board was beaten in this run.
@@ -435,11 +438,16 @@ class MonumentSquare:
     def _which_actions(self, count):
         """The words of `count` rows 押す, action_rows.ActionRows.push_or_press"""
         self.same_rows = count
+        self.guessed = False
         fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
         if fix.position is None or not fix.local or fix.plane != self.spec.plane:
             return [None] * count
         outlined = outlined_object(self.ui.device.image, count)
         words = which_actions(fix.position, self.tablets, self.pillars, count, outlined)
+        # One row without an outline between the two kinds: the distance tells, and told wrong twice (10215 JP 12-31
+        # 21:51:38 and 22:18:15, it was the pillar's). Good enough to see what a push did, not for a tap
+        self.guessed = outlined is None and words != [None] * count and words != which_actions(
+            fix.position, self.tablets, self.pillars, count, outlined, guess=False)
         logger.info(f'T13 pl={self.spec.id}: 押す at {fix.position} is {words}, the outline is on {outlined}')
         return words
 
@@ -466,7 +474,7 @@ class MonumentSquare:
         steps_in = 0
         before_turn = last_drag = None
         misses = Timer(2., count=3)
-        shifted = False
+        shifted = turned = False
         needs_active = self.WITHIN or actions != START
         others = ([point[:2] for point in self.tablets if math.dist(point[:2], push['box_pos'][:2]) > .3]
                   if push else [])
@@ -545,6 +553,7 @@ class MonumentSquare:
                 if last_camera is not None and abs(angle_diff(last_camera, fix.camera)) > 7:
                     previous = None
                 last_camera = fix.camera
+            self.guessed = False
             if push and any(math.dist(fix.position, point) <= 2.45 for point in others):
                 from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -555,6 +564,14 @@ class MonumentSquare:
                 row = (rows[0][0], rows[0][1].button) if len(rows) == 1 else None
             else:
                 row = find_safe_interact_row(self.ui.device.image, keywords=actions)
+            if click and row and self.guessed:
+                # No tap on a guess. What hid the outline may be beside it from a little further round
+                if not turned:
+                    turned = True
+                    self.ui.joystick.camera_turn(14)
+                    self.ui._mg_settle(.5)
+                previous = last_camera = None
+                continue
             if push:
                 # The low pillar offers 按压 from farther away than the tablet offers 推动.
                 # After several stable misses, use the next closer stance instead of waiting.
@@ -995,7 +1012,10 @@ class MonumentSquare:
         self.ui._mg_settle(.5)
 
     def _two_rows(self):
-        """If two pillars offer 按压, on two looks"""
+        """
+        Returns:
+            bool | None: If two pillars offer 按压, on two looks. None if nothing was read for 2 s, which is not one row
+        """
         from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
         previous = None
@@ -1005,7 +1025,7 @@ class MonumentSquare:
             if count and count == previous:
                 return count > 1
             previous = count
-        return False
+        return None
 
     def _away_from_twin(self, point, twin):
         """
@@ -1013,7 +1033,7 @@ class MonumentSquare:
         one was that of the second. To the side of the pillar where the other one is out of reach.
 
         Returns:
-            bool: If only one row is left there
+            bool: If no second row is there. None at all is for the next look, only this pillar is within reach
         """
         dist = math.dist(point[:2], twin[:2])
         far = tuple(a + (a - b) * 1.75 / dist for a, b in zip(point[:2], twin[:2])) + (point[2],)
@@ -1026,7 +1046,7 @@ class MonumentSquare:
             return False
         self._face(point)
         self.ui.camera_set(bearing(here, point), threshold=20)
-        return not self._two_rows()
+        return self._two_rows() is not True
 
     def _toggle(self, point):
         self.ahead = False
@@ -1083,7 +1103,7 @@ class MonumentSquare:
                 self.ui.camera_set(bearing(here, point), threshold=20)
         else:
             arrived = self._walk(point, threshold=1.5)
-        if arrived and twins and self._two_rows() and not self._away_from_twin(point, twins[0]):
+        if arrived and twins and self._two_rows() is not False and not self._away_from_twin(point, twins[0]):
             return False
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
@@ -1094,7 +1114,7 @@ class MonumentSquare:
                 return False
         elif not self._row(PRESS):
             return False
-        elif pillar_up(self.ui.device.image, **({'ahead': True} if twins else {})) is not before:
+        elif self._colour(ahead=bool(twins)) is not before:
             if self.spec.id == 20388 and before:
                 from tasks.explore.minigames.monument_rim import press_first
 
@@ -1143,6 +1163,22 @@ class MonumentSquare:
                 return True
         return False
 
+    def _colour(self, ahead=False):
+        """
+        Returns:
+            bool | None: If the pillar she looks at is up, the same on two pictures in a row, None without such two in 4 s
+        """
+        previous = None
+        for _ in self.ui.loop(skip_first=False, timeout=4.):
+            if not self.ui.is_in_main() or not self._active():
+                return None
+            # 10215 JP 12-31 23:22: one picture with a skill over the light ended the round
+            state = pillar_up(self.ui.device.image, **({'ahead': True} if ahead else {}))
+            if state is not None and state is previous:
+                return state
+            previous = state
+        return None
+
     def _read_switch(self, point, before, side_light, check_light):
         """Two readings of the changed switch colour within 4 s."""
         stable = 0
@@ -1173,7 +1209,8 @@ class MonumentSquare:
 
     def _other_row(self, step):
         """
-        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by. Put it back.
+        JP has 押す for both: if a push did nothing, the row was that of the one pillar near by, or the game did not take
+        the tap. The pillar tells: put it back if it changed, or if nothing can be read of it.
 
         Returns:
             bool: If it is as before, and the push can be tried again
@@ -1184,6 +1221,11 @@ class MonumentSquare:
         near = [p for p in self.pillars if math.dist(here, p[:2]) <= PILLAR_REACH]
         if len(near) != 1:
             return False
+        self.ui.camera_set(bearing(here, near[0]), threshold=20)
+        if self._colour(ahead=bool(self._twins(near[0]))) is (near[0] in self.raised):
+            logger.info(f'T13 pl={self.spec.id}: no slide from {here}, the pillar at {near[0][:2]} is as it was, '
+                        f'pushing once more')
+            return True
         logger.info(f'T13 pl={self.spec.id}: no slide from {here}, back with the pillar at {near[0][:2]} and once more')
         self.raised.symmetric_difference_update(near)
         return self._toggle(near[0])

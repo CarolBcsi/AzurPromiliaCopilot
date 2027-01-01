@@ -150,6 +150,9 @@ def test_third_switch_waits_for_a_verified_press_before_a_read_only_recheck(monk
     ui.device.image = np.full((720, 1280, 3), 25, np.uint8)
     if case != 'not_blue':
         ui.device.image[390:521, 296:439] = (62, 165, 235)
+    looks, colour = ui.loop.side_effect, [True]
+    # The colour is read on two looks at the first picture, before the press
+    ui.loop.side_effect = lambda **kw: range(2) if colour and colour.pop() else looks(**kw)
     monkeypatch.setattr(monument_corner, 'approach_corner', lambda *args: None)
     monkeypatch.setattr(monument, 'pillar_bypass', lambda *args: ())
     ordinary = case == 'ordinary'

@@ -201,12 +201,16 @@ def test_the_slash_of_a_goal_is_read_as_a_letter():
     assert altar.COUNTER.search('修復01') is None
 
 
-@pytest.mark.parametrize('lang, others, back', [('jp', (), True), ('jp', ((3., 0., 0.),), False), ('cn', (), False)])
-def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others, back):
+@pytest.mark.parametrize('lang, others, up, back', [
+    ('jp', (), False, True), ('jp', (), None, True), ('jp', (), True, True), ('jp', ((3., 0., 0.),), False, False),
+    ('cn', (), False, False)])
+def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others, up, back):
     pillar = 0., 3., 0.
     toggled = []
     board = SimpleNamespace(
-        ui=SimpleNamespace(minimap=SimpleNamespace(position=(0., 0.)), is_in_main=lambda: True), _active=lambda: True,
+        ui=SimpleNamespace(minimap=SimpleNamespace(position=(0., 0.)), is_in_main=lambda: True,
+                           camera_set=lambda *_a, **_k: True),
+        _active=lambda: True, _twins=lambda point: [], _colour=lambda ahead: up,
         spec=SimpleNamespace(id=10215), pillars=(pillar, *others), raised={pillar},
         _toggle=lambda point: toggled.append((point, point in board.raised)) or True)
     before = game_lang()
@@ -215,8 +219,54 @@ def test_a_pillar_that_was_pressed_instead_of_a_tablet_is_put_back(lang, others,
         assert monument.MonumentSquare._other_row(board, {}) is back
     finally:
         set_game_lang(before)
-    # It is down now, and is raised again from there
-    assert toggled == ([(pillar, False)] if back else [])
+    # It is down now, and is raised again from there. Still up: the game did not take the tap, the push is made again
+    assert toggled == ([(pillar, False)] if back and not up else [])
+
+
+def test_the_colour_of_a_pillar_takes_two_equal_looks(monkeypatch):
+    shown = []
+    board = monument.MonumentSquare(SimpleNamespace(
+        loop=lambda **kw: range(6), is_in_main=lambda: True, device=SimpleNamespace(image=None)),
+        minigame_spec(20385))
+    board._active = lambda: True
+    monkeypatch.setattr(monument, 'pillar_up', lambda image, **kw: shown.pop(0) if shown else None)
+    # 10215 JP 12-31 23:22: a skill over the light for one picture
+    for looks, state in (([True, True], True), ([False, True, None, True, True], True), ([True, False, True], None),
+                         ([None] * 6, None)):
+        shown[:] = looks
+        assert board._colour() is state
+
+
+def test_no_row_read_is_not_one_row(monkeypatch):
+    from tasks.explore.minigames import runner
+
+    press = BoxedResult((787, 353, 829, 375), '按压', .9)
+    board = monument.MonumentSquare(SimpleNamespace(
+        loop=lambda **kw: range(3), device=SimpleNamespace(image=None)), minigame_spec(20385))
+    for rows, two in (([], None), ([press], False), ([press, press], True)):
+        monkeypatch.setattr(type(runner.OCR_MG_INTERACT), 'detect_and_ocr', lambda _ocr, _image, rows=rows: rows)
+        assert board._two_rows() is two
+
+
+@pytest.mark.parametrize('guessed, tapped', [((False, False), True), ((True, False, False), True),
+                                             ((True,) * 6, False)])
+def test_a_row_told_by_the_distance_alone_is_not_tapped(monkeypatch, guessed, tapped):
+    from tasks.explore.minigames import runner
+
+    clicks, turns, looks = [], [], list(guessed)
+    board = monument.MonumentSquare(SimpleNamespace(
+        loop=lambda **kw: range(len(guessed)), is_in_main=lambda: True, _mg_settle=lambda seconds: None,
+        joystick=SimpleNamespace(camera_turn=turns.append),
+        device=SimpleNamespace(image=None, click=clicks.append)), minigame_spec(20385))
+    board._active = lambda: True
+
+    def look(image, keywords):
+        board.guessed = looks.pop(0)
+        return P, 'row'
+
+    monkeypatch.setattr(runner, 'find_safe_interact_row', look)
+    assert board._row((P,), click=True) is tapped
+    assert clicks == ['row'] * tapped and len(turns) == guessed[0]
 
 
 def test_a_tablet_that_stood_on_a_pillar_leaves_the_row_of_the_pillar(monkeypatch):
