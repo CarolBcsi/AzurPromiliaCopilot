@@ -28,7 +28,6 @@ from tasks.map.control.keep_off import KeepOffMixin
 from tasks.map.control.lockon import FIGHT_LOCKON, is_lockon_active
 from tasks.map.control.snack import MountSnackMixin
 from tasks.map.control.state import MOUNT_BUTTON, NavState
-from tasks.map.control.view_same import is_scene_resting
 from tasks.map.control.waypoint import (
     DeadReckoning, FlyMotion, FlyRideMotion, GotoController, MotionModel, Waypoint, ensure_waypoints)
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
@@ -253,12 +252,6 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     NAV_FLY = True
     # Stop holding FLY_UP when flight stamina drops below this (cruising recovers stamina on hang-fly mounts)
     FLY_STAMINA_CLIMB_MIN = 0.35
-    # A climb of this length on, in seconds, is looked at for something above her: so long at most, she is held when the
-    # scene stands still for so many looks, half a second apart, then a step aside
-    FLY_HELD_CLIMB = 4.
-    FLY_HELD_LOOK = 6.
-    FLY_HELD_LOOKS = 4
-    FLY_HELD_STEP = .9
     # Emergency gentle descent if stamina drops dangerously low while airborne
     FLY_STAMINA_LAND_MIN = 0.18
     # Resume climb / takeoff once stamina recovers above this
@@ -1737,49 +1730,13 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             if not self.is_flying():
                 return self.fly_takeoff(climb_s=climb_s, heading=heading, _fed_retry=True)
 
-        if climb_s >= self.FLY_HELD_CLIMB:
-            climb_s = self._fly_out_from_under(climb_s)
         if climb_s > 0:
             self._fly_climb_pulse(climb_s)
         return True
 
-    def _fly_out_from_under(self, climb_s):
-        """
-        The first seconds of a long climb, with an eye on whether she rises at all. JP 01-01 13:57, node 迹影崖谷: the
-        takeoff carried her under the claw of the node, 26.6 s of climbing ended where they began, and the flight to
-        10270 went on below the rock deck it was to cross. Four minutes before, 2 m further on, the same climb rose.
-
-        Returns:
-            float: Seconds of the climb still to do
-        """
-        turns = [180., 90., -90.]
-        while 1:
-            start = time.time()
-            if not self._fly_climb_pulse(min(climb_s, self.FLY_HELD_LOOK), held=True):
-                return climb_s - (time.time() - start)
-            if not turns:
-                logger.warning('Fly climb: still held from above, flying on as it is')
-                self._nav_count('fly_held')
-                return 0.
-            side = ((self.map_camera or 0.) + turns.pop(0)) % 360.
-            logger.info(f'Fly climb: held from above at {self.minimap.position}, out to {side:.0f}')
-            self.joystick.hold(side, self.FLY_HELD_STEP, run=True)
-            if not self.is_flying():
-                return 0.
-
-    def _fly_climb_pulse(self, seconds, held=False):
-        """
-        Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`.
-
-        Args:
-            seconds (float):
-            held (bool): Stop as well when the scene stands still meanwhile
-
-        Returns:
-            bool: If it stopped because something above holds her down
-        """
+    def _fly_climb_pulse(self, seconds):
+        """Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`."""
         end_t = time.time() + max(seconds, 0.)
-        look, rests = (time.time(), self.device.image) if held else None, 0
         check_stam = self.nav_fly_has_stamina is not False
         no_stamina = Timer(1.5, count=2)
         self.joystick.fly_up_hold(True)
@@ -1794,12 +1751,6 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                         self.device.stuck_record_clear()
                 if not self.is_flying():
                     break
-                now = time.time()
-                if look is not None and now - look[0] >= .5:
-                    rests = rests + 1 if is_scene_resting(look[1], self.device.image) else 0
-                    if rests >= self.FLY_HELD_LOOKS:
-                        return True
-                    look = now, self.device.image
                 if check_stam:
                     stam = self.flight_stamina()
                     if stam is None:
@@ -1815,7 +1766,6 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
                             break
         finally:
             self.joystick.fly_vertical_release()
-        return False
 
     def _tap_mount_button_quick(self, delay_s=0.):
         if delay_s > 0:
