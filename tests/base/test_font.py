@@ -18,6 +18,7 @@ from assets.home.tech.asset import TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_
 from assets.kiboduel.asset import DUEL_GOTO_MAP
 from assets.map.bigmap.asset import BIGMAP_MARK_CHECK
 from assets.shop.world.asset import WORLD_SHOP_CHECK
+from assets.trial.asset import LEVEL_PAGE_1, LEVEL_PAGE_2, LEVEL_PAGE_3, MAP_LEVEL_1, MAP_LEVEL_2, MAP_LEVEL_3
 from module.base.button import get_button
 from module.base.lang import set_game_lang
 
@@ -75,5 +76,24 @@ def test_sign_without_words(asset, frame, words, lang):
         same = {sign for page in PAGES if asset in page for sign in page}
         for other in {sign for sign, _, _ in SIGNS} - {asset} - same:
             assert not get_button(other).match(frame)
+    finally:
+        set_game_lang('cn')
+
+
+@pytest.mark.parametrize('assets, frames, serif', [
+    ((LEVEL_PAGE_1, LEVEL_PAGE_2, LEVEL_PAGE_3),
+     ('trial/jp_page_select_1', 'trial/jp_page_select_2', 'trial/jp_page_locked_3'), (582, 197, 698, 223)),
+    ((MAP_LEVEL_1, MAP_LEVEL_2, MAP_LEVEL_3),
+     ('trial/jp_bigmap_level_1', 'map/jp_bigmap_100000', 'trial/jp_bigmap_level_3'), (60, 128, 97, 151)),
+], ids=['page', 'button'])
+def test_jp_map_level_without_serif(assets, frames, serif):
+    """The plant in the orb tells the level page, the name on the button of the big map is in one font everywhere"""
+    set_game_lang('jp')
+    try:
+        for asset, frame in zip(assets, frames):
+            image = image_load(f'collection/{frame}.webp').copy()
+            x1, y1, x2, y2 = serif
+            image[y1:y2, x1:x2] = image[y1, x1]
+            assert [a for a in assets if get_button(a).match(image)] == [asset]
     finally:
         set_game_lang('cn')

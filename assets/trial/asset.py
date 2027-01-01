@@ -68,7 +68,8 @@ LEVEL_INTRO = Asset(
         ),
     )
 )
-# The level page with I 初之星溯 selected, its name under the orb
+# The level page with I 初之星溯 selected, its name under the orb. On JP the plant in the orb too: the name is in
+# another font on some clients
 LEVEL_PAGE_1 = Asset(
     path=_path_, name='LEVEL_PAGE_1',
     match=Template.match_template_luma,
@@ -79,6 +80,10 @@ LEVEL_PAGE_1 = Asset(
         ),
         Template(
             lang='jp', area=(582, 197, 698, 223), color=(116, 152, 179)
+            # source='~jp_level_page1.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(596, 50, 684, 130), color=(116, 134, 143), similarity=0.78
             # source='~jp_level_page1.webp'
         ),
     )
@@ -96,6 +101,10 @@ LEVEL_PAGE_2 = Asset(
             lang='jp', area=(582, 197, 698, 223), color=(117, 161, 194)
             # source='~jp_level_page2.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(596, 50, 684, 130), color=(95, 136, 158), similarity=0.72
+            # source='~jp_level_page2.webp'
+        ),
     )
 )
 # The level page with III 跃之星涌 selected
@@ -111,9 +120,13 @@ LEVEL_PAGE_3 = Asset(
             lang='jp', area=(582, 197, 698, 223), color=(123, 159, 186)
             # source='~jp_level_page3.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(596, 50, 684, 130), color=(88, 106, 117), similarity=0.72
+            # source='~jp_level_page3.webp'
+        ),
     )
 )
-# 地图等级 I 初之星溯 on the button at the top left of the big map
+# 地图等级 I 初之星溯 on the button at the top left of the big map. On JP without the numeral, its font differs
 MAP_LEVEL_1 = Asset(
     path=_path_, name='MAP_LEVEL_1',
     button=(48, 124, 268, 158),
@@ -125,7 +138,7 @@ MAP_LEVEL_1 = Asset(
             # source='~154710_reverted_I.webp'
         ),
         Template(
-            lang='jp', area=(60, 128, 184, 151), color=(77, 121, 128)
+            lang='jp', area=(98, 128, 184, 151), color=(91, 133, 142)
             # source='~jp_bigmap_level1.webp'
         ),
     )
@@ -142,7 +155,7 @@ MAP_LEVEL_2 = Asset(
             # source='~153721_fris_map.webp'
         ),
         Template(
-            lang='jp', area=(60, 128, 184, 151), color=(99, 134, 131)
+            lang='jp', area=(98, 128, 184, 151), color=(110, 143, 140)
             # source='~jp_bigmap_level2.webp'
         ),
     )
@@ -159,7 +172,7 @@ MAP_LEVEL_3 = Asset(
             # source='~154618_bigmap_after2.webp'
         ),
         Template(
-            lang='jp', area=(60, 128, 184, 151), color=(107, 142, 138)
+            lang='jp', area=(98, 128, 184, 151), color=(114, 148, 144)
             # source='~jp_bigmap_level3.webp'
         ),
     )

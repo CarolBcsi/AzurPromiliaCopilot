@@ -41,6 +41,7 @@ from assets.map.bigmap.asset import (
     WORLDMAP_CHECK,
 )
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -65,6 +66,9 @@ from tasks.map.bigmap.view import (
 # Map name at the top centre of the big map, its row only: the name is drawn over the map, an area label of the
 # map can lie under it (live: "新风障山坞", "新幢谷坞" near 风障山坞)
 OCR_PLANE = Ocr((572, 32, 708, 58), name='OCR_BIGMAP_PLANE')
+# 都市国家フリス is wider, its first and last character were cut off. Read on the clients that draw the name in another
+# font than the templates have (JP 01-01)
+OCR_PLANE_JP = Ocr((560, 28, 722, 62), name='OCR_BIGMAP_PLANE')
 # Reads of the map name, the map moved by PLANE_DRAG screen px in between, before the name counts as unreadable
 PLANE_READS = 3
 PLANE_DRAG = (0, 150)
@@ -414,7 +418,8 @@ class BigMap(UI):
                     plane = MapPlane.find(plane_id)
                     break
         if plane is None:
-            text = OCR_PLANE.ocr_single_line(self.device.image)
+            ocr = OCR_PLANE_JP if game_lang() == 'jp' else OCR_PLANE
+            text = ocr.ocr_single_line(self.device.image)
             candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
             plane = MapPlane.find_ocr(text, candidates=candidates)
         logger.attr('BigmapPlane', plane)

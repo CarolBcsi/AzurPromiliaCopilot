@@ -1,10 +1,14 @@
+from types import SimpleNamespace
+
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.map.bigmap.asset import (
     BIGMAP_MARK_CHECK, BIGMAP_PLANE_100000, BIGMAP_PLANE_101000, BIGMAP_PLANE_200000)
 from module.base.lang import set_game_lang
 from tasks.base.ui import UI
+from tasks.map.bigmap.bigmap import BigMap
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +34,15 @@ class TestBigmapJP:
     @image('map/jp_bigmap_200000.webp')
     def test_village(self, main: UI):
         assert [main.appear(p) for p in PLANES] == [False, False, True]
+
+    @pytest.mark.parametrize('frame, plane', [
+        ('100000', 100000), ('101000', 101000), ('200000', 200000)])
+    def test_name_read(self, monkeypatch, frame, plane):
+        # Some clients draw the name in a round font, the templates miss it: read, 都市国家フリス with both its ends
+        main = BigMap.__new__(BigMap)
+        main.device = SimpleNamespace(image=image_load(f'collection/map/jp_bigmap_{frame}.webp'))
+        monkeypatch.setattr(main, 'appear', lambda asset: False)
+        assert main.bigmap_plane() == plane
 
     @image('map/jp_bigmap_marker.webp')
     def test_marker_panel(self, main: UI):
