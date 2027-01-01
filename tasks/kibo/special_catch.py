@@ -1406,7 +1406,16 @@ class SpecialKiboCatch(EliteWeaken):
         special_seconds_again(plane, place)
         for _ in range(BACK_WAYS):
             sight = self.special_back_way(row)
-            if sight is None and self.minimap.plane == plane and self._special_not_there:
+            there = sight is None and self.minimap.plane == plane and self._special_not_there
+            if there and not self.special_back_gone(place):
+                # That way was a try. If it shows from there it is caught now
+                sight = self.special_check_look()
+                self.ensure_on_foot()
+                if sight is None or sight.left:
+                    logger.info(f'Special kibo: not proven that it is gone from {place}, its place is kept')
+                    self.special_follower_back(over=False)
+                    return 'left'
+            elif there:
                 logger.warning(f'Special kibo: not at its place any more, {place}')
                 self.special_goal_update(None)
                 self.special_follower_back(over=True)
@@ -1424,6 +1433,27 @@ class SpecialKiboCatch(EliteWeaken):
         # Nobody looked for this one
         self.special_goal_update(SpecialPlaces.no_try)
         return 'left'
+
+    def special_back_gone(self, place):
+        """
+        Nothing showed from the mount at a place she went back to. Right below it or above it, it never does.
+
+        Args:
+            place (tuple[float, float]): Of the kibo
+
+        Returns:
+            bool: If she was far enough from it, or nothing shows from off it either
+        """
+        here = self.minimap.position
+        if here is None or distance(here, place) >= CLOSE_METRES:
+            return True
+        logger.info(f'Special kibo: {distance(here, place):.0f} m from its place nothing shows, a look from off it')
+        self._special_at, self._special_guess = tuple(place), False
+        self._special_limit = None
+        try:
+            return self.special_gone_from_off() is True and not self._special_gone_near
+        finally:
+            self._special_at, self._special_gone_near = None, False
 
     def special_goal_update(self, change):
         """
@@ -1970,7 +2000,7 @@ class SpecialKiboCatch(EliteWeaken):
             off (tuple[float, float] | None): The place the walk leads away from
 
         Returns:
-            tuple[float, float]: The goal, or a place on her own ground for one that is a fall
+            tuple[float, float]: The goal, or a place on her own ground for one that is a fall or in the water
         """
         mesh, here = getattr(self.nav_walk(), 'mesh', None), self.minimap.position
         if self._rare or here is None or mesh is None or mesh.vertex_y is None:
@@ -1978,8 +2008,9 @@ class SpecialKiboCatch(EliteWeaken):
         height = ground_known(mesh, here, self.nav_height_here(here))
         found = goal if height is None else foothold(mesh, here, height, goal, off=off)
         if found != goal:
-            self.special_step('edge')
-            logger.info(f'Special kibo: ({goal[0]:.0f}, {goal[1]:.0f}) is over the edge of the ground at '
+            self.special_step('edge' if is_fall(mesh, goal, height) else 'shore')
+            logger.info(f'Special kibo: ({goal[0]:.0f}, {goal[1]:.0f}) is '
+                        f'{"over the edge of" if is_fall(mesh, goal, height) else "in the water off"} the ground at '
                         f'{height:.0f} m, ({found[0]:.0f}, {found[1]:.0f}) instead')
         return found
 

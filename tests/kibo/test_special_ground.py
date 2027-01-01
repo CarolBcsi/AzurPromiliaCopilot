@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from alasio.base.timer import Timer
-from tasks.kibo import special_catch
+from tasks.kibo import special_catch, special_ground
 from tasks.kibo.catch import VIEW_PITCH
 from tasks.kibo.marker import SpecialMarker
 from tasks.kibo.special_ground import (
@@ -204,6 +204,16 @@ class TestPillar:
         main._special_at, main.sign_markers = (200., 200.), lambda: []
         assert main.special_stand_off() and not main.falls
         assert distance(main.at, (200., 200.)) > 8
+
+    @pytest.mark.parametrize('goal, water, told', [
+        ((200., 230.), False, 'over the edge of'), ((200., 230.), True, 'over the edge of'),
+        ((200., 210.), True, 'in the water off')])
+    def test_the_log_tells_why(self, monkeypatch, goal, water, told):
+        main, lines = Pillar((200., 203.), up=30.), []
+        monkeypatch.setattr(special_ground, 'is_water', lambda mesh, point, height, fit=0.: water and point[1] > 208)
+        monkeypatch.setattr(special_catch.logger, 'info', lines.append)
+        assert main.special_foothold(goal)[1] <= (208 if water else 212)
+        assert told in lines[0]
 
     def test_away_from_a_fight_she_may_fall(self):
         main = Pillar((200., 203.), up=30.)

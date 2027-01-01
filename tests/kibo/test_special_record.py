@@ -456,6 +456,35 @@ class TestBack:
         assert main.special_back(write(file)) == ('left' if kept else 'gone')
         assert len(SpecialPlaces(file).places) == kept and not main.ran
 
+    @pytest.mark.parametrize('away, gone, near, kept', [
+        # Right below it neither its marker nor its figure shows: from off it
+        (3., True, False, False), (15., True, False, False),
+        # From the edge of a rock, in a fight, no way off it
+        (3., True, True, True), (3., False, False, True), (3., None, False, True),
+        # Far enough, nothing more to look at
+        (17., False, False, False)])
+    def test_not_seen_from_right_below(self, file, main, away, gone, near, kept):
+        looked = []
+
+        def off():
+            looked.append(main._special_at)
+            main._special_gone_near = near
+            return gone
+
+        main.minimap.plane, main.minimap.position = VALLEY, (SPOT[0] + away, SPOT[1])
+        main.special_check = lambda sight: setattr(main, '_special_not_there', True)
+        main.special_gone_from_off, main.special_check_look = off, lambda: None
+        assert main.special_back(write(file)) == ('left' if kept else 'gone') and not main.ran
+        assert looked == [SPOT] * (away < 16) and main._special_at is None
+        # The way was a try
+        assert [row['tries'] for row in SpecialPlaces(file).places] == [1] * kept
+
+    def test_seen_from_off_its_place(self, file, main):
+        main.minimap.plane, main.minimap.position = VALLEY, SPOT
+        main.special_check = lambda sight: setattr(main, '_special_not_there', True)
+        main.special_gone_from_off, main.special_check_look = lambda: False, lambda: self.SIGHT
+        assert main.special_back(write(file)) == 'caught' and main.ran == [self.SIGHT]
+
     @pytest.mark.parametrize('place, tries', [((ELITE_PLANE, ELITE), 0), ((VALLEY, SPOT), 1)])
     def test_not_looked_at(self, file, main, place, tries):
         """She did not come near enough: at an elite a third of a try, the way back was counted before"""
