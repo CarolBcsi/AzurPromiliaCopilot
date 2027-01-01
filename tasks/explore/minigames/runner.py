@@ -150,6 +150,9 @@ SAFE_TRIGGER_WORDS_JP = (
     '調べる', '開く', '読む', 'インタラクト', '挑戦', '開始', '救出', '撮影', '聖なる宝箱', '木製の宝箱',
     '宝箱を開ける', '潜影探し',
 )
+# {challenge of T09: the side its fire 1 gives its row from}. PL10270 (JP 01-01): twice none at all in 11 looks from the
+# northeast, from here at the first one
+FIRE_SIDES = {10270: (74.8, 279.9)}
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定', '確認', 'やめる', '諦める', '挑戦を終了', '退出する')
 # 是否要放弃当前挑战 / 是否退出当前挑战？, JP 現在の挑戦を諦めますか？ / 現在のチャレンジを終了しますか？
 _CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)'
@@ -2380,6 +2383,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # outbound and return leg must remain on the altar floor.
             mesh = getattr(walk, 'mesh', None)
             survey = mesh is not None and mesh.tags is not None and mesh.vertex_y is not None
+            side = FIRE_SIDES.get(spec.id)
+            if (side and pos == fires[1] and survey and clear_leg(here, (*side, pos[2]), pos, True)
+                    and clear_leg(side, pos, pos, False)):
+                return *side, pos[2]
             for fraction, width, offset in ((.5, 2.2, 0), (.5, 2.8, 0), (.1, 4., 0),
                                             (.5, 2.2, math.pi / 4), (.5, 2.2, -math.pi / 4)):
                 sides = [(here[0] + (pos[0] - here[0]) * fraction - d * math.sin(angle + offset),

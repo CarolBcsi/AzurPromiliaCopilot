@@ -206,3 +206,22 @@ def test_10270_confirm_after_short_step_and_leave_second_bowl_to_original_route(
     assert prompt_frames == [(0, (76.75, 281.4))] * 2 + [(1, ui.toggles[1][:2])] * 2
     assert ui.clicked == ['investigate', 'investigate']
     assert first not in ui.moves and ui.moves[-2:] == [ui.toggles[1], ui.chest]
+
+
+def test_10270_goes_round_to_the_side_that_gives_the_row(monkeypatch):
+    """JP 01-01 15:20: from (77.5, 281.1) no row, nor after the flank on the other side and back"""
+    ui, spec, first = _entry(monkeypatch, (79.7, 281.89))
+    moves = []
+
+    def move(plane, pos, **kwargs):
+        moves.append(pos[:2])
+        known = ui.minimap.position[0] < 75.
+        ui.minimap.position = pos[:2] if pos != first else (75.64, 280.37) if known else (77.53, 281.1)
+        return True
+
+    ui._mg_move_to = move
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
+        [_row('調べる')] if ui.minimap.position != (77.53, 281.1) else []))
+    ui.solve_t09_spirit_steps(spec)
+    assert moves[:3] == [first[:2], (74.8, 279.9), first[:2]]
+    assert ui.clicked
