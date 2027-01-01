@@ -3,17 +3,24 @@ import math
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
+from alasio.base.timer import Timer
 from tasks.kibo import special_catch
+from tasks.kibo.catch import VIEW_PITCH
 from tasks.kibo.marker import SpecialMarker
-from tasks.kibo.special_ground import EDGE, foothold, ground_heights, ground_known, is_fall, layer_goal, own_ground
+from tasks.kibo.special_ground import (
+    EDGE, foothold, ground_heights, ground_known, is_fall, is_water, layer_goal, own_ground)
+from tasks.kibo.special_record import species_told
 from tasks.map.control.control import MapControl
 from tasks.map.resource.resource import distance
-from tasks.map.route.navmesh import load_navmesh
+from tasks.map.route.navmesh import WATER_TAG, load_navmesh
 from tests.kibo.test_special_approach import Island, Place
 
 VALLEY = 100000
+# Id of two KiboSpecies
+FLAMINGO, DEER = (species_told(name) for name in ('火烈鹰', '棕木鹿'))
 # Where it flew, about, and the height of the rock below it
 BIRD, TOP = (384., -127.), 160.
 
@@ -21,6 +28,22 @@ BIRD, TOP = (384., -127.), 160.
 @pytest.fixture(scope='module')
 def mesh():
     return load_navmesh(VALLEY)
+
+
+class Flat:
+    """One wide triangle at 0 m"""
+
+    def __init__(self, water):
+        self.tags = [WATER_TAG if water else 0]
+
+    def candidates(self, point, radius=0.):
+        return [0]
+
+    def contains(self, t, point):
+        return True
+
+    def height(self, t, point):
+        return 0.
 
 
 class TestMesh:
@@ -65,6 +88,27 @@ class TestMesh:
         assert ground_known(mesh, (383.4, -129.3), 177.) == pytest.approx(TOP, abs=1)
         assert ground_known(mesh, (396.5, -115.4), 166.) is None
         assert ground_known(mesh, (396.5, -115.4), 105.) == pytest.approx(106.5, abs=1)
+
+    def test_land_over_water(self, mesh):
+        """A landing or a step off it ends where star-link opens, if there is any land"""
+        wet = [tuple(map(float, mesh.vertices[mesh.triangles[t]].mean(axis=0)[[0, -1]]))
+               for t in np.flatnonzero(mesh.tags == WATER_TAG)[::400]]
+        landed = swum = 0
+        for place in wet:
+            height = ground_heights(mesh, place)[0]
+            goal = layer_goal(mesh, place, height, 15., 8.)
+            assert distance(goal, place) <= 15.1
+            if goal != place:
+                landed += 1
+                # Away from it into the water again
+                spot = foothold(mesh, goal, ground_known(mesh, goal, height) or height, place)
+                swum += is_water(mesh, goal, height, fit=8.) or is_water(mesh, spot, height, fit=8.)
+        assert landed >= 10 and swum <= landed * .1
+
+    def test_water_all_round_is_left_as_it_is(self):
+        mesh = Flat(water=True)
+        assert layer_goal(mesh, (3., 4.), 0., 15., 8.) == (3., 4.)
+        assert foothold(mesh, (0., 0.), 0., (17., 0.), off=(0., 0.)) == (17., 0.)
 
     def test_fast_enough(self, mesh):
         start = time.perf_counter()
@@ -176,6 +220,59 @@ class TestPillar:
         assert main.special_gone() is False
         assert distance(main.at, (200., 203.)) > special_catch.CATCH_METRES
 
+    def test_gone_from_the_edge_is_no_proof(self):
+        """10 m off a place that may be 17 m wrong: its place is kept. From the ground round the rock it is one"""
+        main = Pillar((200., 203.), up=30.)
+        main.there = False
+        main._special_at = (200., 200.)
+        main.special_quiet = lambda seconds: True
+        assert main.special_gone() and main._special_gone_near and not main.falls
+        main = Pillar((200., 214.))
+        main.there = False
+        main._special_at = (200., 200.)
+        main.special_quiet = lambda seconds: True
+        assert main.special_gone() and not main._special_gone_near
+
+    @pytest.mark.parametrize('limit, again', [(None, 1), (Timer(900), 4)])
+    def test_the_sides_again(self, limit, again):
+        """Still here each time: without a time limit the sides are gone through twice"""
+        main = Pillar((200., 203.))
+        main._special_limit, rounds = limit, 0
+        main.special_quiet = lambda seconds: True
+        main.special_ride_ready = lambda: True
+        main.special_ride = lambda seconds=0: SpecialMarker((640, 300), 20)
+        for _ in range(4):
+            main.at = main.minimap.position = (200., 203.)
+            main._special_at, main._special_side, main._special_above = (200., 200.), 5, True
+            assert main.special_gone() is False
+            rounds += main._special_side == 0 and not main._special_above
+        assert rounds == again
+
+    @pytest.mark.parametrize('pitch', [VIEW_PITCH, VIEW_PITCH + 27, VIEW_PITCH + 54, None])
+    def test_the_view_is_level_after_the_look_above(self, pitch):
+        """It was lifted before or an aim left it somewhere, and the game stops it 80 degrees up"""
+        main = Pillar((200., 203.), up=30.)
+        main._special_pitch = pitch
+        real = [20. if pitch is None else pitch]
+
+        def turn(degrees):
+            real[0] = min(real[0] + degrees, VIEW_PITCH + 80)
+            return True
+
+        def lift(lifts=1.):
+            turn(27 * lifts)
+            if main._special_pitch is not None:
+                main._special_pitch += 27 * lifts
+
+        seen = []
+        main.special_lift_view, main.is_in_main, main.special_on_rock = lift, lambda: True, lambda: False
+        main._level_camera_pitch = lambda: turn(140) and turn(-80)
+        main.special_sign = lambda seconds=1.2: seen.append(real[0])
+        main._special_at = (200., 200.)
+        assert main.special_look_above() is None
+        assert seen == [pytest.approx(VIEW_PITCH + 54)] * 4
+        assert real[0] == pytest.approx(VIEW_PITCH) and main._special_pitch == pytest.approx(VIEW_PITCH)
+
     def test_gone_all_the_same(self):
         main = Pillar((200., 203.))
         main.there = False
@@ -190,24 +287,41 @@ class TestPillar:
         assert distance(goal, (200., 200.)) <= 12 - EDGE + 1.5
 
 
+def searched(seconds, ago=0, **kwargs):
+    special_catch._SEARCHED.append(special_catch.Searched(VALLEY, BIRD, time.time() - ago, seconds, **kwargs))
+
+
 class TestClock:
     def test_one_clock_in_a_task(self):
         seconds = special_catch.special_seconds
         assert seconds(VALLEY, BIRD, 900) == 900
-        special_catch._SEARCHED.append((VALLEY, BIRD, time.time(), 420.))
+        searched(420.)
         # Seen from the way, 45 m off
         assert seconds(VALLEY, (BIRD[0] + 45, BIRD[1]), 900) == 480
         assert seconds(VALLEY, (BIRD[0] + 90, BIRD[1]), 900) == seconds(101000, BIRD, 900) == 900
-        special_catch._SEARCHED.append((VALLEY, BIRD, time.time(), 480.))
+        searched(480.)
         # Never none, and never more than the player set
         assert seconds(VALLEY, BIRD, 900) == special_catch.SEARCH_LEAST and seconds(VALLEY, BIRD, 120) == 120
 
     def test_the_next_task_has_all_of_it(self):
-        special_catch._SEARCHED.append((VALLEY, BIRD, time.time(), 900.))
+        searched(900.)
         special_catch.special_seconds_again(VALLEY, BIRD)
         assert special_catch.special_seconds(VALLEY, BIRD, 900) == 900
-        special_catch._SEARCHED.append((VALLEY, BIRD, time.time() - special_catch.LEFT_SECONDS - 1, 900.))
+        searched(900., ago=special_catch.LEFT_SECONDS + 1)
         assert special_catch.special_seconds(VALLEY, BIRD, 900) == 900
+
+    def test_another_one_does_not_pay(self):
+        """Two within 60 m, told apart by the name, the kind or because both showed at one time"""
+        near, key = (BIRD[0] + 40, BIRD[1]), (VALLEY, *BIRD)
+        searched(600., key=key, who=(FLAMINGO, 'StarColor'))
+        seconds = special_catch.special_seconds
+        assert seconds(VALLEY, near, 900) == seconds(VALLEY, near, 900, who=(FLAMINGO, 'StarColor')) == 300
+        assert seconds(VALLEY, near, 900, who=(FLAMINGO, 'OffColor')) == 900
+        assert seconds(VALLEY, near, 900, who=(DEER, '')) == 900
+        assert seconds(VALLEY, near, 900, apart={key: (0, '')}) == 900
+        # The other one is caught: this one's time stays spent
+        special_catch.special_seconds_again(VALLEY, near, who=(DEER, 'StarColor'))
+        assert seconds(VALLEY, near, 900) == 300
 
 
 def test_a_marker_far_off_in_the_lifted_view():

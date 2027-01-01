@@ -7,6 +7,8 @@ import math
 
 import numpy as np
 
+from tasks.map.route.navmesh import WATER_TAG
+
 # Metres between the points that are looked at
 CELL = 1.5
 # Ground this much lower or higher at the next point is another one: no step but a wall or an edge
@@ -54,6 +56,16 @@ def ground_known(mesh, here, known=None):
     return min(near, key=lambda y: abs(y - known)) if near else None
 
 
+def is_water(mesh, point, height, fit=STEP):
+    """
+    Returns:
+        bool: If she swims there: the highest ground right at the point that fits the height is water
+    """
+    fits = [(y, mesh.tags[t] != WATER_TAG) for t in mesh.candidates(point, radius=.1)
+            if mesh.contains(t, point) and abs((y := float(mesh.height(t, point))) - height) <= fit]
+    return bool(fits) and not max(fits)[1]
+
+
 def own_ground(mesh, here, height, reach):
     """
     Args:
@@ -91,7 +103,7 @@ def is_fall(mesh, goal, height):
 
 def foothold(mesh, here, height, goal, off=None):
     """
-    A goal on her own ground for one over its edge.
+    A goal on her own ground for one over its edge or in the water: no star-link opens there.
 
     Args:
         here (tuple[float, float]): Where she stands
@@ -101,13 +113,22 @@ def foothold(mesh, here, height, goal, off=None):
             far as the goal is. None for the point next to the goal
 
     Returns:
-        tuple[float, float]: The goal as it is if it is no fall
+        tuple[float, float]: The goal as it is if it is neither, or water and no land is near
     """
-    if not is_fall(mesh, goal, height):
+    fall = is_fall(mesh, goal, height)
+    if not fall and not is_water(mesh, goal, height, fit=FALL):
         return goal
     ground = own_ground(mesh, here, height, math.dist(here, goal) + CELL)
-    inner = [(x, z) for x, z in ground if all(
-        (x + dx, z + dz) in ground for dx, dz in ((CELL, 0), (-CELL, 0), (0, CELL), (0, -CELL)))] or [tuple(here)]
+    land = {point for point, y in ground.items() if not is_water(mesh, point, y)}
+
+    def inside(points):
+        return [(x, z) for x, z in points if all(
+            (x + dx, z + dz) in points for dx, dz in ((CELL, 0), (-CELL, 0), (0, CELL), (0, -CELL)))]
+
+    inner = inside(land)
+    if not inner and not fall:
+        return goal
+    inner = inner or inside(ground) or [tuple(here)]
     if off is None:
         return min(inner, key=lambda p: math.dist(p, goal))
     wanted = math.dist(off, goal)
@@ -127,13 +148,18 @@ def layer_goal(mesh, place, height, reach, fit):
 
     Returns:
         tuple[float, float]: The place itself if that ground is all round it, else the nearest point EDGE inside, or
-            the one farthest inside. The place if there is no such ground
+            the one farthest inside. On land if there is any. The place if there is no such ground
     """
     size = math.ceil(reach / CELL) + 2
     grid = np.arange(-size, size + 1) * CELL
     level = np.array([[any(abs(y - height) <= fit for y in ground_heights(mesh, (place[0] + dx, place[1] + dz)))
                        for dz in grid] for dx in grid])
     away = np.hypot(*np.meshgrid(grid, grid, indexing='ij'))
+    land = level.copy()
+    for i, j in np.argwhere(level):
+        land[i, j] = not is_water(mesh, (place[0] + grid[i], place[1] + grid[j]), height, fit=fit)
+    if (land & (away <= reach)).any():
+        level = land
     points = np.argwhere(level & (away <= reach))
     if not len(points):
         return place

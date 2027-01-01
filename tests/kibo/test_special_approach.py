@@ -194,7 +194,7 @@ class Ground:
     vertex_y = ()
 
     def __init__(self, *heights):
-        self.mesh, self.heights = self, heights
+        self.mesh, self.heights, self.tags = self, heights, [0] * len(heights)
 
     def candidates(self, point, radius=0.):
         return range(len(self.heights))

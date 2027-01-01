@@ -662,6 +662,48 @@ class TestRun:
         main.special_gone = lambda: True
         assert main.special_run() == 'left' and SpecialPlaces(file).places == []
 
+    @pytest.mark.parametrize('catching', [True, False])
+    def test_gone_told_from_its_edge(self, file, config, catching):
+        """From 10 m off a place that may be 17 m wrong: looked at once more by another task"""
+        main = self.run(file, config, approach=None if catching else lambda: None)
+
+        def gone(*args):
+            main._special_gone_near = True
+            return 'gone' if catching else True
+
+        main.special_catch, main.special_gone = gone, gone
+        assert main.special_run() == ('gone' if catching else 'left')
+        row, = SpecialPlaces(file).places
+        assert row['tries'] == PLACE_TRIES - 1
+
+    def test_gone_and_there_again(self, file, config):
+        """Its marker shows again after each "gone": counted, and the second one is not believed"""
+        for n, (result, kept) in enumerate([('gone', 0), ('left', 1), ('left', 1)], start=1):
+            main = self.run(file, config)
+            main.special_catch = lambda marker, kind: 'gone'
+            SpecialPlaces(file).save()
+            file.data = None
+            assert main.special_run() == result and len(SpecialPlaces(file).places) == kept
+            assert len(special_catch._SEARCHED) == n
+
+    @pytest.mark.parametrize('spent, left', [(400., 500), (2000., 300)])
+    def test_what_is_left_of_the_clock(self, file, config, spent, left):
+        species = species_told('椒鸡')
+        special_catch._SEARCHED.append(special_catch.Searched(
+            VALLEY, (130., 120.), time.time(), spent, who=(species, STAR_COLOR), gone=True))
+        limits = []
+        for name in ('星彩椒鸡', '异色椒鸡', HEN):
+            main = self.run(file, config, name=name)
+            main.minimap.position = (130., 120.)
+            main.special_catch = lambda marker, kind, main=main: limits.append(main._special_limit.limit) or 'caught'
+            file.data = None
+            rows = list(special_catch._SEARCHED)
+            assert main.special_run() == 'caught'
+            # Caught: its own time is forgotten, not that of another one
+            assert len(special_catch._SEARCHED) == (name != '星彩椒鸡')
+            special_catch._SEARCHED[:] = rows
+        assert limits == [left, 900, 900]
+
     def test_only_a_message(self, file, config):
         config.SpecialKibo.OffColor = config.SpecialKibo.Flash = config.SpecialKibo.StarColor = 'notify'
         main = Catcher(config)

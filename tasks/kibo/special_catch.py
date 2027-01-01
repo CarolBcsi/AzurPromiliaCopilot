@@ -383,34 +383,67 @@ DRY_METRES = 25
 DRY_SECONDS = 15
 
 
-# (plane, place, end, seconds) of the searches that caught nothing
+@dataclass
+class Searched:
+    """
+    A search that caught nothing
+
+    Attributes:
+        end (float): Unix time
+        key (tuple | None): SpecialPlaces.key() of its row
+        who (tuple[int, str]): Id of KiboSpecies and special_kind(), 0 and '' if its plate was not read
+        gone (bool): If it was not there any more
+    """
+    plane: int
+    place: 'tuple[float, float] | None'
+    end: float
+    seconds: float
+    key: 'tuple | None' = None
+    who: tuple = (0, '')
+    gone: bool = False
+
+
 _SEARCHED = []
 
 
-def special_seconds(plane, place, seconds):
+def special_searched(plane, place, who=(0, ''), apart=()):
+    """
+    Args:
+        plane (int):
+        place (tuple[float, float] | None): Where it is seen
+        who (tuple[int, str]): As far as it is known
+        apart (Collection[tuple]): Keys of those that stand there at the same time
+
+    Returns:
+        list[Searched]: The searches a while ago that may have been for the same kibo
+    """
+    now = time.time()
+    _SEARCHED[:] = [row for row in _SEARCHED if now - row.end < LEFT_SECONDS]
+    return [row for row in _SEARCHED if row.plane == plane and None not in (place, row.place)
+            and distance(place, row.place) <= PLACE_METRES_SAME and (row.key is None or row.key not in apart)
+            and not is_other({'species': row.who[0], 'kind': row.who[1]}, *who)]
+
+
+def special_seconds(plane, place, seconds, who=(0, ''), apart=()):
     """
     One kibo has one clock in a task: 27-01-01 it was seen anew on the next steps after each search, and each one had
     the 15 minutes of the player's setting. The next task that comes back to it has all of them again (special_back).
 
     Args:
-        plane (int):
-        place (tuple[float, float] | None): Where it is seen
         seconds (float): Of the player's setting
+        plane, place, who, apart: As special_searched()
 
     Returns:
         float: Of this search: what is left of them, SEARCH_LEAST at least, in which 31 of 35 were caught
     """
-    now = time.time()
-    _SEARCHED[:] = [row for row in _SEARCHED if now - row[2] < LEFT_SECONDS]
-    spent = sum(row[3] for row in _SEARCHED if row[0] == plane and None not in (place, row[1])
-                and distance(place, row[1]) <= PLACE_METRES_SAME)
+    spent = sum(row.seconds for row in special_searched(plane, place, who=who, apart=apart))
     return max(seconds - spent, min(SEARCH_LEAST, seconds))
 
 
-def special_seconds_again(plane, place):
-    """The next search at a place has the whole time"""
-    _SEARCHED[:] = [row for row in _SEARCHED if row[0] != plane or row[1] is None
-                    or distance(place, row[1]) > PLACE_METRES_SAME]
+def special_seconds_again(plane, place, who=(0, ''), apart=()):
+    """It is caught, or a new task comes back: the next search at this place has the whole time"""
+    over = special_searched(plane, place, who=who, apart=apart)
+    _SEARCHED[:] = [row for row in _SEARCHED if not any(row is other for other in over)]
 
 
 @dataclass
@@ -765,6 +798,10 @@ class SpecialKiboCatch(EliteWeaken):
     _special_side = 0
     # The sky over its place was looked at
     _special_above = False
+    # The sides were gone through once more, see special_gone_from_off()
+    _special_sides_again = False
+    # That it is gone was told from nearer than CLOSE_METRES: its place may be 17 m wrong, and it right above her
+    _special_gone_near = False
     _special_from = 0.
     # map_camera as it was when the game turned the view, and where she was, see special_view()
     _special_swung = None
@@ -1519,6 +1556,19 @@ class SpecialKiboCatch(EliteWeaken):
         # Looked at while it still turns, the marker would be above the picture once more
         for _ in self.loop(timeout=TURN_SECONDS):
             pass
+
+    def special_view_level(self):
+        """
+        The view as it is after a ride. Where an aim left it unknown: up to its end, that one is known, and down again.
+        """
+        if self._special_pitch is None:
+            self.aim_view_lost = True
+            if self._level_camera_pitch() is not False:
+                self._special_pitch = VIEW_PITCH
+            for _ in self.loop(timeout=TURN_SECONDS):
+                pass
+        elif abs(self._special_pitch - VIEW_PITCH) > 1:
+            self.special_lift_view((VIEW_PITCH - self._special_pitch) / LIFT_DEGREES)
 
     def special_camera(self, camera):
         """
@@ -3035,12 +3085,14 @@ class SpecialKiboCatch(EliteWeaken):
         on the mount, or on foot where that does not come.
 
         Returns:
-            bool | None: If nothing shows. False if a fight may hide it, None without a way off its place
+            bool | None: If nothing shows, `_special_gone_near` if that is no proof. False if a fight may hide it, None
+                without a way off its place
 
         Pages:
             in: page_main
             out: page_main, on foot
         """
+        self._special_gone_near = False
         for turn in WITHDRAW_TURNS:
             metres = self.special_metres()
             if metres < GONE_METRES:
@@ -3059,14 +3111,18 @@ class SpecialKiboCatch(EliteWeaken):
         if self.is_special_unproven():
             return False
         seconds = FIGHT_HIDES + GONE_SECONDS
-        if not self.special_ride_ready():
-            return self.special_quiet(seconds)
-        self._special_icon = None
-        marker = self.special_ride(seconds=seconds)
-        gone = marker is None and self._special_icon is None and not self.is_special_unproven()
-        if not gone:
-            # It is here: looked for above her and from every side once more
-            self._special_side, self._special_above = 0, False
+        near = self.special_metres() < CLOSE_METRES
+        if self.special_ride_ready():
+            self._special_icon = None
+            marker = self.special_ride(seconds=seconds)
+            gone = marker is None and self._special_icon is None and not self.is_special_unproven()
+        else:
+            gone = self.special_quiet(seconds)
+        if gone:
+            self._special_gone_near = near
+        elif self._special_limit is not None or not self._special_sides_again:
+            # It is here: looked for above her and from every side once more, without a time limit only once
+            self._special_side, self._special_above, self._special_sides_again = 0, False, True
         return gone
 
     def special_walk_off(self, metres, turn=0, stay=True):
@@ -3105,6 +3161,8 @@ class SpecialKiboCatch(EliteWeaken):
             return None
         self._special_above = True
         self.special_step('looked above')
+        # Up from a view that is known: the game stops it somewhere, by as much it would end too low afterwards
+        self.special_view_level()
         self.special_lift_view(LIFTS)
         sign = None
         for turn in ABOVE_TURNS:
@@ -4321,7 +4379,8 @@ class SpecialKiboCatch(EliteWeaken):
         row = places.find(self._special_row)
         if row is None:
             return
-        if self._special_over or not (self._special_again or self._special_no_room):
+        near = self._special_gone_near and self._special_end != 'caught'
+        if not near and (self._special_over or not (self._special_again or self._special_no_room)):
             places.remove(row)
         else:
             if self._special_at is not None and not self._special_guess and self.minimap.plane == plane:
@@ -4336,7 +4395,7 @@ class SpecialKiboCatch(EliteWeaken):
                 row.update({name: max(same[name], row[name]) for name in ('tries', 'tried', 'empty')})
                 row['y'] = same['y'] if row['y'] is None else row['y']
                 places.remove(same)
-            if self._special_floats:
+            if self._special_floats or near:
                 places.last_try(row)
             if self._special_no_more:
                 places.no_more(row)
@@ -4547,6 +4606,7 @@ class SpecialKiboCatch(EliteWeaken):
         self._special_y = self._special_floats_from = None
         self._special_floats = False
         self._special_side, self._special_above = 0, False
+        self._special_sides_again = self._special_gone_near = False
         self._special_aside, self._special_off, self._special_elite = (0., 0.), False, None
         self._special_zero_why, self._elite = '', None
         self._special_stood, self._special_looked = (), (None, 0)
@@ -4597,18 +4657,21 @@ class SpecialKiboCatch(EliteWeaken):
             return result
         if self._special_again:
             self.special_place_keep(plane, place)
-        begun = time.time()
+        begun, gone = time.time(), False
         try:
             minutes = self.config.SpecialKibo.CatchMinutes
-            limit = special_seconds(plane, place, minutes * 60) if minutes > 0 else 0
-            if limit < minutes * 60:
-                logger.info(f'Special kibo: looked for here a moment ago, {limit:.0f} s of {minutes * 60} are left')
-            self._special_limit = Timer(limit).start() if minutes > 0 else None
+            self._special_limit = None
+            if minutes > 0:
+                self._special_limit = Timer(special_seconds(
+                    plane, place, minutes * 60, apart=self._special_tried)).start()
+                if self._special_limit.limit < minutes * 60:
+                    logger.info(f'Special kibo: looked for here a moment ago, {self._special_limit.limit:.0f} s of '
+                                f'{minutes * 60} are left')
             self._special_guess = sight is not None and sight.on_rim
             if not self.special_follower_sure():
                 return self.special_result('follower', '')
             marker = self.special_approach(sight.position if sight is not None else None)
-            gone = rested = False
+            rested = False
             fights = unsure = rounds = 0
             blocked = None
             stalls = 0
@@ -4648,7 +4711,7 @@ class SpecialKiboCatch(EliteWeaken):
                     gone = self.special_gone()
                     if gone:
                         # Looked for where it stood, or only somewhere near
-                        self._special_again = self._special_at is None or self._special_guess
+                        self._special_again = self._special_at is None or self._special_guess or self._special_gone_near
                         break
                     unsure += gone is None
                     if unsure >= LOST_LOOKS or self._special_floats:
@@ -4683,6 +4746,10 @@ class SpecialKiboCatch(EliteWeaken):
             self._special_who = species_told(self.special_name), kind
             if self.is_special_walked():
                 return 'left'
+            if self._special_limit is not None:
+                # By its name it may be another one than the one that was looked for here
+                self._special_limit.limit = max(self._special_limit.limit, special_seconds(
+                    plane, place, minutes * 60, who=self._special_who, apart=self._special_tried))
             self.special_place_named()
             reaction = 'catch' if self.is_elite_ordered(kind) else special_reaction(self.config, kind)
             if reaction == 'wait':
@@ -4720,6 +4787,10 @@ class SpecialKiboCatch(EliteWeaken):
             if result == 'caught' and self.caught_kibo is None:
                 self.special_caught_voted()
                 kind = special_kind(self.special_name) or kind
+            if result == 'gone' and any(row.gone for row in special_searched(
+                    plane, self.special_found() or place, who=self._special_who, apart=self._special_tried)):
+                logger.info('Special kibo: it was gone from here before and showed again, its place is kept')
+                result = 'left'
             # What the player set ended it, that is the same at the next try
             self._special_again = result not in ('limit', 'no_card', 'box_full')
             self._special_no_more = result in ('zero', 'hard')
@@ -4730,9 +4801,14 @@ class SpecialKiboCatch(EliteWeaken):
             self._special_whole = True
             raise
         finally:
-            if not self._special_over:
-                _SEARCHED.append((plane, self.special_found() or place, time.time(), time.time() - begun))
             self.special_place_end(plane)
+            found = self.special_found() or place
+            if self._special_end == 'caught':
+                special_seconds_again(plane, found, who=self._special_who, apart=self._special_tried)
+            else:
+                _SEARCHED.append(Searched(
+                    plane, found, time.time(), time.time() - begun, key=self._special_row, who=self._special_who,
+                    gone=bool(gone) or self._special_end == 'gone'))
             self.special_end()
 
     def rare_run(self, position, counted=False):

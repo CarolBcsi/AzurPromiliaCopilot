@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 from itertools import count
 from types import SimpleNamespace
@@ -70,6 +71,14 @@ class EveryFile:
 
     def __contains__(self, file):
         return True
+
+
+@pytest.fixture(autouse=True)
+def special_kibo_not_searched():
+    """The searches of another test were a moment ago"""
+    module = sys.modules.get('tasks.kibo.special_catch')
+    if module is not None:
+        module._SEARCHED.clear()
 
 
 @pytest.fixture(autouse=True)
