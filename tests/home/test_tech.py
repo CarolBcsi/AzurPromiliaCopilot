@@ -362,7 +362,7 @@ def test_the_page_of_a_learnt_node_is_closed_before_the_next_one(clock, monkeypa
     assert not device.up or closed == 0
 
 
-@pytest.mark.parametrize('title,back', [('习得成功', 1), ('習得成功', 1), ('获得!', 0), ('习得', 0), ('', 0)])
+@pytest.mark.parametrize('title,back', [('习得成功', 1), ('習得完', 1), ('習得完了', 1), ('获得!', 0), ('习得', 0), ('', 0)])
 def test_the_page_of_a_learnt_node_is_known_everywhere(clock, monkeypatch, title, back):
     from tasks.base import popup
 
@@ -375,3 +375,25 @@ def test_the_page_of_a_learnt_node_is_known_everywhere(clock, monkeypatch, title
     main.click_blank_timer.clear()
     main.handle_click_blank()
     assert device.closed == back
+
+
+def test_the_back_key_does_nothing_on_the_page_of_a_learnt_node(clock, monkeypatch):
+    """JP 01-01: 習得完了 stood for 90 s under six back keys, until the game was restarted"""
+    from tasks.base import popup
+
+    class Jp(SimLearnt):
+        backs = 0
+
+        def on_key_back(self):
+            self.backs += 1
+
+        def on_click(self, button):
+            self.closed += 1
+
+    device = Jp(clock, .4)
+    main = Home(Config('template', task='Home'), device=device)
+    device.screenshot()
+    monkeypatch.setattr(popup.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line',
+                        lambda image: '習得完' if image.mean() < 110 else '')
+    main.tech_learnt_close()
+    assert (device.backs, device.closed) == (1, 1)

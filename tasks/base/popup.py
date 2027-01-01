@@ -70,8 +70,9 @@ CLICK_BLANK_TOKENS = (
 # no '点击空白处继续' text, dismissed by tapping blank area)
 OCR_EGG_OBTAINED_TITLE = Ocr((570, 110, 720, 180), name='OCR_EGG_OBTAINED_TITLE')
 OCR_EGG_OBTAINED_NAME = Ocr((460, 495, 820, 548), name='OCR_EGG_OBTAINED_NAME')
-# The title of the page after a node of 家园心得 was learnt stands at the same place. The Japanese one was not seen yet
-LEARNT_TITLES = ('习得成功', '習得成功')
+# The title of the page after a node of 家园心得 was learnt stands at the same place. The Japanese one is
+# 習得完了, its last character is outside the area (JP 01-01)
+LEARNT_TITLES = ('习得成功', '習得完', '習得完了')
 LEARNT_PAGE = ClickButton((560, 520, 720, 560), name='LEARNT_PAGE')
 # Open-world minigame intro drawer (live-calibrated 2026-12-06 on 奇波好伙伴 & 2026-12-08 on 坐骑挑战:
 # right translucent panel with '奖励条件'/'30s内收集...', bottom '开始', and white X at (1213, 13, 1263, 60))
@@ -513,13 +514,14 @@ class PopupHandler(ModuleBase):
     def handle_learnt_page(self, interval=2):
         """
         习得成功, the page after a node of 家园心得 was learnt: no button and no hint on it, the back key closes it (CN,
-        by the rescue on five mornings 12-24 to 12-31, 10 s each time).
+        by the rescue on five mornings 12-24 to 12-31, 10 s each time). On JP it did nothing six times (01-01, 習得完了
+        stood until the game was restarted): a tap below the card is tried by turns.
 
         Returns:
             bool: If closed
         """
         title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(self.device.image).replace(' ', '')
-        if title not in LEARNT_TITLES:  # cn-only: a drawn title, the Japanese one is a guess beside it
+        if title not in LEARNT_TITLES:  # cn-only: a drawn title, in no table
             return False
         return self.learnt_page_back(interval)
 
@@ -528,7 +530,11 @@ class PopupHandler(ModuleBase):
             return False
         self.interval_reset(LEARNT_PAGE, interval=interval)
         logger.info('Close the page of what was learnt')
-        self.device.key_back(name=str(LEARNT_PAGE))
+        self._learnt_page_tap = not getattr(self, '_learnt_page_tap', True)
+        if self._learnt_page_tap:
+            self.device.click(LEARNT_PAGE)
+        else:
+            self.device.key_back(name=str(LEARNT_PAGE))
         return True
 
     @cached_property
