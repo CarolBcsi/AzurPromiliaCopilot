@@ -1,4 +1,5 @@
 """Plates inside a running T03 / T29 challenge: its own enemies, other kibo, or nothing readable."""
+import itertools
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -217,6 +218,8 @@ def test_a_garbled_name_under_a_small_tag_does_not_pause(monkeypatch):
     (False, SPARROW, 'fight'),
     # Before the objective, another kibo's plate still keeps the guard
     (False, BAT, SKIP),
+    # 20091, 01-01 13:43:41: one look without a name a second before the objective
+    (False, None, 'fight'),
 ])
 def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(monkeypatch, confirmed, tag, result):
     # PL11020 14:01:04: mid-fight, the bird's bar unread on that frame, the plate guard left at once.
@@ -224,11 +227,15 @@ def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(mon
 
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     spec = minigame_spec(11020)
-    ui = _ui(monkeypatch, [tag[0]], [tag[1]])
+    ui = _ui(monkeypatch, [tag[0]] if tag else [], [(tag or BAT)[1]])
+    plates = ui.field_kibo_plates
+    ui.field_kibo_plates = lambda: plates() if tag or ui.device.image.max() == 0 else []
     ui.is_in_main = lambda: True
     ui.appear = lambda button, **kw: button is not stronghold.POPUP_CONFIRM
     ui.is_combo = ui.is_auto_fighting = lambda: False
     monkeypatch.setattr(stronghold, 'enemy_bars', lambda image: [])
+    clock = itertools.count(0., 2.)
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: next(clock)))
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
 
     def objectives(*args):

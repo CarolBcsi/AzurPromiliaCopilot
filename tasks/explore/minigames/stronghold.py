@@ -1129,6 +1129,7 @@ def _clear_stronghold(ui, spec):
     paused = 0
     provoked = 0
     swept = 0
+    strange, looks = None, 0
     away = None
     for _ in ui.loop(skip_first=False, timeout=seconds):
         if ui.appear(POPUP_CONFIRM):
@@ -1156,7 +1157,17 @@ def _clear_stronghold(ui, spec):
             if not gate.confirmed and not fighting:
                 # Only the group's own plates in view, before the objective shows: go on without input to them
                 if not gate.only_group(ui):
-                    return SKIP
+                    # JP PL20091 01-01 13:43:41: the plates of two boars in the cave had no readable name for one
+                    # picture, a second later the objective was there. One look ends no visit, nothing is pressed
+                    # meanwhile
+                    strange = strange or time.monotonic()
+                    looks += 1
+                    if (ui.field_special_kibo() is not None
+                            or looks >= PAUSE_FRAMES and time.monotonic() - strange >= PAUSE_SECONDS):
+                        return SKIP
+                    previous = None
+                    continue
+                strange, looks = None, 0
                 logger.info(f'T29 pl={spec.id}: only the group\'s own plates in view, objective not shown yet')
             elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
