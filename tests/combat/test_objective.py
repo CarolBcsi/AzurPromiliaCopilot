@@ -4,11 +4,14 @@ import re
 import cv2
 import numpy as np
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.combat.objective.asset import OBJECTIVE_CHECK
+from tasks.combat.keywords import DungeonObjective
 from tasks.combat.marker_walk import dungeon_marker
-from tasks.combat.objective import match_objective, match_objective_near, objective_action, read_objective
+from tasks.combat.objective import (
+    cut_clock, match_objective, match_objective_near, objective_action, read_objective)
 from tasks.training.training import Training
 from tests.combat.test_combat_manual import fighter
 
@@ -171,6 +174,28 @@ class TestObjectiveWords:
             assert match_objective_near('「縁結び」を獲得するまで、スキル攻撃で「縁結び値」を貯める') is None
         finally:
             set_game_lang('cn')
+
+    @pytest.mark.parametrize('line, rest', [
+        ('击败敌人波次0/2剩余05:28', '击败敌人波次0/2'), ('击败敌人波次1/2剩余04:27IT', '击败敌人波次1/2'),
+        ('击败敌人波次0/2剩余0', '击败敌人波次0/2'), ('击败当前敌人09:46', '击败当前敌人'), ('剩余03:54', ''),
+        # The JP clock without a gap
+        ('突破 1/202:27', '突破 1/2'), ('突破 1/2 残り02:10', '突破 1/2'),
+        ('前往调查0/1', '前往调查0/1'), ('特殊チャージ攻撃を発動する 0/3回', '特殊チャージ攻撃を発動する 0/3回'),
+        ('敌人 0/120', '敌人 0/120'),
+    ])
+    def test_clock_beside_the_line(self, line, rest):
+        assert cut_clock(line) == rest
+
+    def test_clock_is_in_no_row(self):
+        for row in DungeonObjective.instances.values():
+            for text in (row.cn, row.jp):
+                text = re.sub(r'\{\d\}', '1', text).strip()
+                assert cut_clock(text) == text
+
+    @pytest.mark.parametrize('name', ['auto_cleared', 'enemy_mobs', 'stall_golem', 'hud_standby'])
+    def test_line_with_a_clock_on_screen(self, name):
+        objective = read_objective(image_load(f'collection/combat/{name}.webp'))
+        assert '剩' not in objective.text and objective.total == 2
 
     def test_jp_line_by_its_words(self):
         # 転送ポイントを使って先へ進む of the JP client (live 12-19, read with ボ / で for ポ / て at times)

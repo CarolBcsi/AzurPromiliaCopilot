@@ -488,6 +488,7 @@ class Weekly(Combat, CombatDifficulty):
                 self.config.task_delay(server_update='04:00')
                 return
             self._weekly_selected = boss, difficulty
+            self.combat_fights = tiers, 'weekly'
             cost = self.weekly_get_cost(boss, difficulty)
             climb = (difficulty not in climbed and tiers.climb_left(key, difficulty)
                      and self.weekly_climb(boss, difficulty, tiers.cap(key)))

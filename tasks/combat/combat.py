@@ -113,6 +113,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     combat_claimed = 0
     # A won chest of this call was left because its price was not read: the next one would be as well
     combat_chest_unread = False
+    # (TierMemory, group) the fights are counted in, set by the task before combat()
+    combat_fights = None
     # Stamina as last read or computed, None if unknown
     combat_resource = None
     # The last fight ended without a win: lost or stalled, the character is out of the stage
@@ -583,7 +585,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
                 if not self.combat_chest_price_known():
                     return self._combat_chest_leave('neither its price nor its multiplier is read', unread=True)
                 logger.warning(f'Chest cost not readable, it is always {self.combat_cost} here')
-            elif price > self.combat_cost:
+            elif price > self.combat_cost and not self._combat_chest_single(price):
                 return self._combat_chest_leave(
                     f'it costs {price} in place of {self.combat_cost}, no multiplier read', unread=True)
         cost = self.combat_cost
@@ -617,6 +619,26 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             self.combat_resource = resource - cost * mult
         return True
 
+    def _combat_chest_single(self, price):
+        """
+        A price of two or three claims tells of a selector that was not read: set it to one claim.
+
+        Args:
+            price (int): As read, more than one claim
+
+        Returns:
+            bool: If the popup says the price of one claim now
+        """
+        cost = self.combat_cost
+        if price not in [cost * mult for mult in range(2, CHEST_MULTI_MAX + 1)]:
+            return False
+        logger.info(f'The chest costs {price}, {price // cost} claims by its price, its multiplier is not read')
+        self.chest_set_multiplier(1, current=price // cost)
+        for _ in self.loop(timeout=2):
+            if self.chest_read_price(cost) == cost:
+                return True
+        return False
+
     def combat_chest_price_known(self):
         """
         Returns:
@@ -631,8 +653,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
 
         Args:
             reason (str): For the log
-            unread (bool): If its price is not told. TierMemory.result() ends the fights of the day then, and the
-                player is told
+            unread (bool): If its price is not told. The fights of the day end (combat_fights), and the player is told
 
         Returns:
             bool: False, for _combat_chest_decide()
@@ -642,6 +663,10 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         file = save_frame(privacy_mask(self.device.image), 'combat', 'chest_left')
         if unread:
             self.combat_chest_unread = True
+            if self.combat_fights is not None:
+                # Now: the game may ask about the chest of a first clear, ChestKeptError ends the task before result()
+                tiers, group = self.combat_fights
+                tiers.chest_unread(group)
             self._combat_chest_tell(file)
         self.combat_done += 1
         self.combat_limit = self.combat_done

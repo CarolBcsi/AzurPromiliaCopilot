@@ -308,8 +308,6 @@ class TierMemory:
         row = self.fights_row(group)
         run[0] += 1
         row['calls'] += 1
-        if main.combat_chest_unread:
-            self.chest_unread(group)
         if not paid:
             run[1] += 1
             row['unpaid'] += 1

@@ -409,7 +409,10 @@ class StubWeekly(Weekly):
         if won:
             self.unlocked = min(max(self.unlocked, self.fighting + 1), 6)
         done = limit if won else 0
-        self.combat_chest_unread = claim and won and self.unread
+        if claim and won and self.unread:
+            self._combat_chest_leave('neither its price nor its multiplier is read', unread=True)
+            if self.unread == 'first clear':
+                raise ChestKeptError
         self.combat_claimed = done if claim and not self.unread else 0
         self.remain -= self.combat_claimed
         return done
@@ -443,11 +446,29 @@ class TestRun:
         monkeypatch.setattr('tasks.weekly.weekly.TierMemory', lambda config: TierMemory(config, folder=str(tmp_path)))
         main = stub(unlocked=2, lose=3)
         main.unread = True
+        sent = []
+        monkeypatch.setattr('module.notify.send', lambda *args: sent.append(args))
         main.run()
         fights = len(main.runs)
         assert main.runs[-1] == (2, True) and main.delays == [{'server_update': '04:00'}]
         main.run()
         assert len(main.runs) == fights and main.delays == [{'server_update': '04:00'}] * 2
+        assert len(sent) == 1
+
+    def test_chest_unread_of_a_first_clear(self, stub, monkeypatch, tmp_path):
+        # The game asks about the chest: ChestKeptError, a restart, and the same fight and message again
+        from tasks.combat.tiers import TierMemory
+        monkeypatch.setattr('tasks.weekly.weekly.TierMemory', lambda config: TierMemory(config, folder=str(tmp_path)))
+        sent = []
+        monkeypatch.setattr('module.notify.send', lambda *args: sent.append(args))
+        main = stub(unlocked=2, lose=3)
+        main.unread = 'first clear'
+        with pytest.raises(ChestKeptError):
+            main.run()
+        main = stub(unlocked=2, lose=3)
+        main.run()
+        assert main.runs == [] and main.delays == [{'server_update': '04:00'}]
+        assert len(sent) == 1
 
     @pytest.mark.parametrize('error, tries', [(ChestKeptError, 1), (GameStuckError, 2)])
     def test_stuck_climb_is_not_repeated(self, stub, monkeypatch, tmp_path, error, tries):

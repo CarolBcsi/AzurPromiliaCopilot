@@ -227,13 +227,14 @@ class CombatStamina(UI):
                     return result.button
         return None
 
-    def chest_set_multiplier(self, target, skip_first_screenshot=True):
+    def chest_set_multiplier(self, target, current=None, skip_first_screenshot=True):
         """
         Select the claim multiplier on the chest popup dropdown [消耗 N 倍领取 v].
         Returns immediately without clicking if no selector exists or the selector already shows `target`.
 
         Args:
             target (int): Desired multiplier (1..3)
+            current (int | None): What is selected by the price, for a selector that is there but not read
             skip_first_screenshot (bool):
 
         Pages:
@@ -243,14 +244,17 @@ class CombatStamina(UI):
             int | None: Actual multiplier shown on screen after selection, or None if selector is absent
         """
         target = max(1, min(int(target), CHEST_MULTI_MAX))
-        current = self.chest_get_multiplier()
+        shown = self.chest_get_multiplier()
+        # Nothing but the price tells what is selected, the caller reads it after the option was taken
+        blind = shown is None
+        current = current if blind else shown
         if current is None or current == target:
             return current
 
         logger.info(f'Chest multiplier: {current}x -> {target}x')
         open_timer = Timer(2)
         option_timer = Timer(1.5)
-        opened = False
+        opened = taken = False
         first = True
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=10):
             if first:
@@ -258,7 +262,7 @@ class CombatStamina(UI):
             else:
                 read = self.chest_get_multiplier()
                 if read is not None:
-                    current = read
+                    current, blind = read, False
                     if read == target:
                         logger.attr('ChestMultiplier', read)
                         return read
@@ -268,7 +272,11 @@ class CombatStamina(UI):
                     if option_timer.reached():
                         self.device.click(option)
                         option_timer.reset()
+                        taken = True
                     continue
+                if taken and blind:
+                    # Another tap would open the list again, over the buttons
+                    return target
             if open_timer.reached():
                 self.device.click(CHEST_MULTI_BUTTON)
                 open_timer.reset()

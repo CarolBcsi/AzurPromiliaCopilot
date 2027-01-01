@@ -526,6 +526,7 @@ class EventStageRun(EventStageCombat, CombatTeam):
         """
         self.combat_enemies = stage.enemy_elements
         self.event_stage_running = True
+        self.combat_fights = self.dungeon_tiers, 'event'
         try:
             self.combat(cost=cost, limit=limit, reserve=reserve)
         finally:

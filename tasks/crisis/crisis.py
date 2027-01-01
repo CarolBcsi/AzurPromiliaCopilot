@@ -760,6 +760,7 @@ class Crisis(Combat):
             self.crisis_rows_top()
             return False
         self._surprise_before = None
+        self.combat_fights = tiers, key.split(':')[0]
         done = self._crisis_combat(limit)
         self.crisis_surprise_paid()
         if done:

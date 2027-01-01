@@ -74,6 +74,11 @@ STEP_DIGITS = frozenset('0123456789一二三四五六七八九十')
 STEP_WORD = re.compile(r'[぀-ヿ一-鿿]')
 # What stands behind the last of them, a counter read as letters (UI1)
 STEP_TAIL = re.compile(r'[^぀-ヿ一-鿿]+$')
+# The clock of a stage right of its goal line: 击败敌人波次1/2剩余04:27, JP 突破 1/202:27 without a gap. Its two
+# digits of the minutes are not of the counter
+STAGE_CLOCK = re.compile(
+    r'\s*(?:(?:剩?余|残り)\s*[:：]?\s*(?:\d{1,2}[:：.]?\d{0,2})?'
+    r'|\d{2}[:：]\d{2})[^぀-ヿ一-鿿\d]*$')
 # The number fields of a words row, {1}/{2} or {3}
 FIELDS = re.compile(r'\{\d+\}\s*[/／]\s*\{\d+\}|\{\d+\}')
 # Holds and taps of the moves of 角色训练 (live 12-18): a guard held past its 3 s, a held attack released at its flash,
@@ -318,6 +323,14 @@ def match_objective_near(words):
     return best[0][2]
 
 
+def cut_clock(text):
+    """
+    >>> cut_clock('击败敌人波次1/2剩余05:28')
+    '击败敌人波次1/2'
+    """
+    return STAGE_CLOCK.sub('', text).strip()
+
+
 def split_count(text):
     """
     Returns:
@@ -356,7 +369,7 @@ def read_objective(image):
         Objective | None: The goal line, None if the HUD shows no 挑战目标. ObjectiveFight.objective_follow() puts its
             counter right
     """
-    text = OCR_OBJECTIVE.ocr_single_line(image).strip()
+    text = cut_clock(OCR_OBJECTIVE.ocr_single_line(image))
     if not text:
         return None
     if not PROGRESS.search(text) and not is_whole_row(text):
@@ -389,7 +402,7 @@ def read_goals(image):
         list[Objective]: The goals under 挑战目标 from above, a step can have a second one. A counter that is misread is
             in `count`, `done` and `total` are 0 then
     """
-    lines = [line.ocr_text.strip() for line in OCR_OBJECTIVE_ALL.detect_and_ocr(image)]
+    lines = [cut_clock(line.ocr_text) for line in OCR_OBJECTIVE_ALL.detect_and_ocr(image)]
     lines = [line for line in lines if normalize(line) and not has_word(line, '重新观看')]
     rows = {row_words(keyword) for keyword in DungeonObjective.instances.values()}
     goals, text = [], ''

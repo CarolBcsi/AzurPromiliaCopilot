@@ -168,6 +168,19 @@ class TestDropdownSelection:
         assert state['mult'] == 3
         assert [b.name for b in c.device.clicks] == ['CHEST_MULTI_DROPDOWN', 'OCR_消耗 3 倍领取']
 
+    def test_dropdown_by_the_price(self, clock, monkeypatch):
+        # The selector is never read: the multiplier the price tells opens it all the same
+        c, state = self._make_sim_combat(clock)
+        state['mult'] = 2
+        monkeypatch.setattr(Combat, 'chest_get_multiplier', lambda self: None)
+        monkeypatch.setattr('tasks.combat.stamina.Ocr.detect_and_ocr', lambda self, image, direct_ocr=False: [
+            BoxedResult((800, 365, 960, 400), '消耗 3 倍领取', 0.99)] if state['expanded'] else [])
+        assert c.chest_set_multiplier(3) is None and c.device.clicks == []
+        assert c.chest_set_multiplier(3, current=2) == 3
+        # Once, and the list is not opened again over the buttons
+        assert state['mult'] == 3 and not state['expanded']
+        assert [b.name for b in c.device.clicks] == ['CHEST_MULTI_DROPDOWN', 'OCR_消耗 3 倍领取']
+
     def test_dropdown_timeout_falls_back_to_actual_multiplier(self, clock, monkeypatch):
         c, state = self._make_sim_combat(clock)
         monkeypatch.setattr(Combat, 'chest_get_multiplier', lambda self: state['mult'])
@@ -261,7 +274,7 @@ class TestChestAccountingAndSafety:
         """The chest popup: its price is that of the selected multiplier"""
         state = {'shown': shown, 'selected': [], 'frames': [], 'sent': []}
 
-        def select(self, target):
+        def select(self, target, current=None):
             state['selected'].append(target)
             if settable:
                 state['shown'] = target
@@ -344,6 +357,24 @@ class TestChestAccountingAndSafety:
         assert c._combat_chest_decide() is bool(claimed)
         assert (c.combat_claimed, c.combat_resource or 120) == (claimed, 120 - 40 * claimed)
         assert c.combat_chest_unread == (remain != 0 and not claimed)
+
+    @pytest.mark.parametrize('cost, price, settable, claimed', [
+        (30, 60, True, 1), (30, 90, True, 1), (1, 3, True, 1),
+        # The selector does not follow, and a price that is no number of claims
+        (30, 60, False, 0), (30, 75, True, 0), (30, 120, True, 0),
+    ])
+    def test_selector_not_read(self, monkeypatch, clock, cost, price, settable, claimed):
+        # Two or three claims by the price: the selector is there, one claim is set by it
+        c = self._make_combat(cost=cost, limit=3, max_mult=3)
+        c.device.screenshot = lambda: clock.tick(0.3)
+        state = self._popup(monkeypatch, cost, None, 200, settable=settable)
+        monkeypatch.setattr(Combat, 'chest_get_multiplier', lambda self: None)
+        monkeypatch.setattr(
+            Combat, 'chest_read_price', lambda self, known=0: cost if state['shown'] == 1 else price)
+        assert c._combat_chest_decide() is bool(claimed)
+        assert state['selected'] == ([] if price in (75, 120) else [1])
+        assert (c.combat_claimed, c.combat_resource) == (claimed, 200 - cost * claimed)
+        assert c.combat_chest_unread is not bool(claimed)
 
     def test_popup_still_opening(self, monkeypatch, clock):
         c = self._make_combat(cost=1, limit=1, max_mult=1)

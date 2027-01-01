@@ -514,6 +514,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             # Weekly battle pass tasks (BattlePassTask_1001203/1001204, condition 15010 DungeonMaterialDifNum):
             # keep multiplier=1 until live-verified whether multi-claim counts as N clears
             self.combat_chest_multiplier = 1
+            self.combat_fights = self.dungeon_tiers, 'dungeon'
             self.combat(cost=cost, limit=need - claimed, reserve=reserve)
             self.dungeon_claimed_add(stage, difficulty)
             self.dungeon_tier_result(stage, difficulty)
@@ -555,6 +556,8 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
         code = self.config.Dungeon.WeeklyMainQuest
         cost = MainQuestStage.find_code(code).stamina
         logger.hr(f'Main quest {code}', level=1)
+        if not self.dungeon_tiers.fights_left('dungeon'):
+            return 0, True
         logger.info(f'Main quest {code}: {need} runs of the week left')
         self.potion_run(need=cost + reserve)
         if self.config.Dungeon.ActiveSlot:
@@ -570,6 +573,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             return 0, True
         self.main_quest_running = True
         self.combat_chest_multiplier = 1
+        self.combat_fights = self.dungeon_tiers, 'dungeon'
         try:
             self.combat(cost=cost, limit=need, reserve=reserve)
         finally:
@@ -582,7 +586,6 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             self.config.MainQuestWeek.add(self.combat_claimed)
         self.main_quest_leave()
         if self.combat_chest_unread:
-            self.dungeon_tiers.chest_unread('dungeon')
             self.config.DungeonWeeklyLosses.add()
             return self.combat_claimed, True
         if self.combat_defeated:
@@ -690,6 +693,7 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             stage, difficulty, cost = prepared
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
             self.combat_chest_multiplier = self.dungeon_chest_multiplier()
+            self.combat_fights = self.dungeon_tiers, 'dungeon'
             try:
                 self.combat(cost=cost, limit=left, reserve=reserve)
             finally:

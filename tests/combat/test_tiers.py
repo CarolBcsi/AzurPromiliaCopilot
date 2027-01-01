@@ -133,9 +133,8 @@ class TestMemory:
         assert fought.count(4) == max(losses, 2 if won else 1)
 
 
-def fight(result='won', claimed=0, defeated=False, unread=False):
-    return SimpleNamespace(
-        combat_result=result, combat_claimed=claimed, combat_defeated=defeated, combat_chest_unread=unread)
+def fight(result='won', claimed=0, defeated=False):
+    return SimpleNamespace(combat_result=result, combat_claimed=claimed, combat_defeated=defeated)
 
 
 class TestResult:
@@ -176,7 +175,8 @@ class TestResult:
     def test_chest_unread(self, world):
         # The price of a won chest was not read: one chest is lost, not one after the other
         memory = world.open()
-        memory.result('crisis:CrisisStage_10501', 5, fight(unread=True))
+        memory.chest_unread('crisis')
+        memory.result('crisis:CrisisStage_10501', 5, fight())
         assert not memory.fights_left('crisis') and memory.fights_left('weekly')
         assert not world.open().fights_left('crisis')
         world.day = '2026-12-23'
