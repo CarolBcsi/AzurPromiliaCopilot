@@ -107,7 +107,7 @@ LEVEL_PAGE_2 = Asset(
         ),
     )
 )
-# The level page with III 跃之星涌 selected
+# The level page with III 跃之星涌 selected. On JP its plant too, frame 2 with the lock on it, frame 3 unlocked
 LEVEL_PAGE_3 = Asset(
     path=_path_, name='LEVEL_PAGE_3',
     match=Template.match_template_luma,
@@ -123,6 +123,10 @@ LEVEL_PAGE_3 = Asset(
         Template(
             lang='jp', frame=2, area=(596, 50, 684, 130), color=(88, 106, 117), similarity=0.72
             # source='~jp_level_page3.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(596, 50, 684, 130), color=(111, 152, 182), similarity=0.72
+            # source='~154632_diff_page3.webp'
         ),
     )
 )

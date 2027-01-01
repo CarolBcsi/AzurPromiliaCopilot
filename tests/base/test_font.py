@@ -83,9 +83,12 @@ def test_sign_without_words(asset, frame, words, lang):
 @pytest.mark.parametrize('assets, frames, serif', [
     ((LEVEL_PAGE_1, LEVEL_PAGE_2, LEVEL_PAGE_3),
      ('trial/jp_page_select_1', 'trial/jp_page_select_2', 'trial/jp_page_locked_3'), (582, 197, 698, 223)),
+    # Level 3 was seen unlocked on CN only, the plant is the same one
+    ((LEVEL_PAGE_1, LEVEL_PAGE_2, LEVEL_PAGE_3),
+     ('trial/jp_page_select_1', 'trial/jp_page_current_2', 'trial/page_current_3'), (582, 197, 698, 223)),
     ((MAP_LEVEL_1, MAP_LEVEL_2, MAP_LEVEL_3),
      ('trial/jp_bigmap_level_1', 'map/jp_bigmap_100000', 'trial/jp_bigmap_level_3'), (60, 128, 97, 151)),
-], ids=['page', 'button'])
+], ids=['page', 'page_unlocked', 'button'])
 def test_jp_map_level_without_serif(assets, frames, serif):
     """The plant in the orb tells the level page, the name on the button of the big map is in one font everywhere"""
     set_game_lang('jp')
