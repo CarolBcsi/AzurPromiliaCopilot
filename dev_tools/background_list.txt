@@ -56,7 +56,7 @@ gap home/hatch/HATCH_READY.jp 5 pictures of 3 places from 0.98 on, anything else
 gap home/hub/HARVEST_CLOSE the X of other panels is next; 6 pictures of 4 places from 0.99 on, anything else up to 0.81
 gap home/hub/MENU_GOTO_HOME.2 91 pictures of 34 places from 0.88 on, anything else up to 0.73
 gap home/scene/SCENE_CHECK.jp the Chinese name of the house is next; 13 pictures of 3 places from 0.93 on, anything else up to 0.78
-gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.86 on, anything else up to 0.68
+gap home/scene/SEED_SHOP_CHECK 14 pictures from 0.86 on, anything else up to 0.70
 gap kibo/catch/CATCH_NOTICE 14 pictures of 9 places from 0.87 on, anything else up to 0.60
 gap kibo/catch/STARLINK_SUCCESS.2 see-through and moving; 7 pictures of 7 places from 0.68 on, anything else up to 0.60
 gap kibo/catch/STARLINK_SUCCESS.3 see-through and moving; 8 pictures of 7 places from 0.67 on, anything else up to 0.60
