@@ -340,16 +340,30 @@ class LeadSearch:
     12:51 none of 12; the 12:51 carvings fell right of the stump at x 640 (released early for that view).
     The timing transfers between visits only up to an offset, so search it on the live score: after a miss
     try later first, then earlier, widening; keep an offset while it stacks, search again after two misses.
+    Most of it is the delay of the device: JP 01-01 15:50, 10223 stacked none of six on the way to +.32 and then 8 of
+    10. So a round begins where the last one of this device ended up.
     """
     STEPS = (.08, .16, -.08, .24, -.16, .32)
+    # Blocks an offset has to stack to be worth keeping
+    PROVEN = 3
 
-    def __init__(self):
-        self.offset = 0.
-        self.base = 0.
+    def __init__(self, start=0.):
+        self.offset = start
+        self.base = start
         self.steps = iter(self.STEPS)
         self.stacked = 0
         self.locked = False
         self.misses = 0
+        # {offset: blocks it stacked}
+        self.hits = {}
+
+    def best(self):
+        """
+        Returns:
+            float | None: The offset that stacked most
+        """
+        offset = max(self.hits, key=self.hits.get, default=None)
+        return offset if offset is not None and self.hits[offset] >= self.PROVEN else None
 
     def observe(self, text):
         digits = re.sub(r'\D', '', text or '')
@@ -360,6 +374,7 @@ class LeadSearch:
         self.stacked = now
         if hit:
             self.locked, self.misses = True, 0
+            self.hits[self.offset] = self.hits.get(self.offset, 0) + 1
             return
         self.misses += 1
         if self.locked and self.misses < 2:
@@ -373,6 +388,7 @@ class LeadSearch:
 
 def play_totem(ui, spec):
     """Place a block only after the previous drop has advanced the visible counter."""
+    from tasks.explore.minigames.totem_demolish import known_offset, remember_offset
     from tasks.explore.minigames.totem_phase import CarrierTrack
     from tasks.explore.minigames.totem_pillow import PillowTrack
     from tasks.explore.minigames.totem_top import TowerTop
@@ -382,7 +398,7 @@ def play_totem(ui, spec):
         return FAILED
     verify_resume = spec.type == 16
     track = (CarrierTrack.for_board(spec) or PillowTrack.for_board(spec)) if verify_resume else None
-    lead = LeadSearch() if track is not None else None
+    lead = LeadSearch(known_offset(ui, spec)) if track is not None else None
     # The fitted right turn replaces the older single-pair timings and their tower shift.
     prefer_right = verify_resume and spec.id in (10219, 10221) and track is None
     tower = TowerTop.for_board(spec) if verify_resume and track is None else None
@@ -467,6 +483,8 @@ def play_totem(ui, spec):
                 if track is not None:
                     track.reset()
                 if count == total:
+                    if lead is not None:
+                        remember_offset(ui, spec, lead.best())
                     return _finish_stack(ui, spec, total)
                 previous = last_count = None
                 ready_at = None

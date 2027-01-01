@@ -115,6 +115,30 @@ def test_a_new_round_has_new_chests(tmp_path):
     assert dem._stack_file(ui._active_route_record).load()['best'] == {'10224': 8}
 
 
+def test_a_round_begins_with_the_offset_of_the_last_one(tmp_path):
+    """JP 01-01 15:50: +.32 found at the seventh throw, 8 of the 10 after it stacked. Gold takes 14 of 17"""
+    from tasks.explore.minigames.totem import LeadSearch
+
+    ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10223))
+    spec = minigame_spec(10223)
+    assert dem.known_offset(ui, spec) == 0. == dem.known_offset(SimpleNamespace(), spec)
+    lead = LeadSearch(dem.known_offset(ui, spec))
+    used = []
+    for text in ('00000',) * 8 + ('00001', '00002', '00003', '00004', '00005', '00006', '00007', '00007'):
+        used.append(lead.offset)
+        lead.observe(text)
+    assert used[6:] == [.32] * 10 and lead.best() == .32
+    dem.remember_offset(ui, spec, lead.best())
+    dem.remember_stack(ui, spec, 8)
+    assert dem.known_offset(ui, spec) == .32 == dem.known_offset(ui, minigame_spec(10224))
+    # Searched around it if it is no good any more, and kept as long as nothing better is found
+    lead = LeadSearch(.32)
+    lead.observe('00000')
+    assert lead.offset == pytest.approx(.4) and lead.best() is None
+    dem.remember_offset(ui, spec, None)
+    assert dem.known_offset(ui, spec) == .32
+
+
 def _row(text, y=364):
     return SimpleNamespace(ocr_text=text, center=(808, y), score=1., button=text)
 

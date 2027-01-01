@@ -56,6 +56,27 @@ def remember_stack(ui, spec, score, opened=0):
     file.save(data)
 
 
+def known_offset(ui, spec):
+    """
+    Returns:
+        float: Seconds the throws of the last round on this device were off the fitted time (LeadSearch), of this board
+            or else of the last one played, 0 if none is known
+    """
+    record, _ = _entry(ui, spec)
+    offsets = _stack_file(record).load().get('offset', {}) if record is not None else {}
+    return float(offsets.get(str(spec.id), offsets.get('last', 0.)))
+
+
+def remember_offset(ui, spec, offset):
+    record, _ = _entry(ui, spec)
+    if record is None or offset is None:
+        return
+    file = _stack_file(record)
+    data = file.load()
+    data.setdefault('offset', {}).update({str(spec.id): round(offset, 2), 'last': round(offset, 2)})
+    file.save(data)
+
+
 def chests_checked(ui, spec):
     """The chests beside this standing tower were already walked to and claimed once."""
     record, _ = _entry(ui, spec)
