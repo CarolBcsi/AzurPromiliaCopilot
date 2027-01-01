@@ -1109,6 +1109,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         speed: str = 'run',
         timeout: float = 25.0,
         end_fly: bool = True,
+        expected_end: tuple = (),
     ) -> bool:
         """Navigate to a sub-object `(x, z, y)` inside the active challenge area."""
         has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
@@ -1153,7 +1154,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return False
         if not allow_fly and getattr(self, 'nav_flying', False):
             self._mg_dismount()
-        wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout, precise=True)
+        wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout, precise=True,
+                      expected_end=list(expected_end))
         use_nudge = hasattr(self, '_nudge_goto') and speed == 'walk' and dist <= 8.0
         prev_nav_fly = getattr(self, 'NAV_FLY', True)
         if not allow_fly:
@@ -2438,6 +2440,21 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 previous_centre = centre
             return False
 
+        def until_row(pos):
+            """
+            Ends the walk to a fire as soon as its row shows, while she faces it. JP 01-01, 10270: the row was there for
+            a second of each of four walks, she slid along the bowl to where the walk ends and had it beside her.
+            """
+            def fire_row():
+                here = self.minimap.position
+                dist = math.dist(here, pos[:2]) if here is not None else math.inf
+                return (dist <= 2. and all(math.dist(here, p[:2]) >= dist + .35 for p in fires if p != pos)
+                        and [(r.ocr_text or '').replace(' ', '') for r in
+                             OCR_MG_INTERACT.detect_and_ocr(self.device.image)] in (['调查'], ['調べる']))
+
+            # The challenges won on CN keep the walk they were won with
+            return dict(expected_end=(fire_row,)) if spec.id == 10270 or game_lang() == 'jp' and not child else {}
+
         self._mg_dismount()
         fresh_20237 = False
         for i, node in enumerate(toggles):
@@ -2477,7 +2494,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if short is False:
                 return FAILED
             if short is None:
-                self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.)
+                self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.,
+                                 **until_row(pos))
             if not i and spec.id == 20237 and walk is not None:
                 fresh_20237 = not active()
             investigated = investigate(pos, child or i > 0,
@@ -2519,7 +2537,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     if (here is None or math.dist(here, flank[:2]) > 1. or self.appear(POPUP_CONFIRM)
                             or self.is_field_combat() or (i and not active()) or not clear_leg(here, pos, pos, False)):
                         return FAILED
-                self._mg_move_to(spec.plane, pos, threshold=1.1, allow_fly=False, speed='walk', timeout=8.)
+                self._mg_move_to(spec.plane, pos, threshold=1.1, allow_fly=False, speed='walk', timeout=8.,
+                                 **until_row(pos))
                 if not investigate(pos, child or i > 0):
                     logger.warning(f'T09 pl={spec.id}: no confirmed 调查 at fire {node.idx}')
                     return FAILED

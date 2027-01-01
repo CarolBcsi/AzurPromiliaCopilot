@@ -2677,6 +2677,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     speed='walk',
                     timeout=min(float(getattr(waypoint, 'timeout', 6.0) or 6.0), 9.5),
                     precise=getattr(waypoint, 'precise', False),
+                    expected_end=list(getattr(waypoint, 'expected_end', ())),
                 )
                 return self._goto(step_wp, end=True)
             return self.goto(waypoint)

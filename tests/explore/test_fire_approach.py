@@ -225,3 +225,24 @@ def test_10270_goes_round_to_the_side_that_gives_the_row(monkeypatch):
     ui.solve_t09_spirit_steps(spec)
     assert moves[:3] == [first[:2], (74.8, 279.9), first[:2]]
     assert ui.clicked
+
+
+def test_10270_ends_the_walk_where_the_row_shows(monkeypatch):
+    """JP 01-01 15:27:29: the row was there on the way in, and gone where the walk ended"""
+    ui, spec, first = _entry(monkeypatch, (79.7, 281.89))
+    walked = []
+
+    def move(plane, pos, expected_end=(), **kwargs):
+        for place in ((78.6, 281.5), (77.6, 281.1), (76.95, 281.15)) if pos == first else (pos[:2],):
+            ui.minimap.position = place
+            walked.append(place)
+            if any(end() for end in expected_end):
+                return False
+        return True
+
+    ui._mg_move_to = move
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
+        [_row('調べる')] if ui.minimap.position != (76.95, 281.15) else []))
+    ui.solve_t09_spirit_steps(spec)
+    # Not at the first place, another bowl is as near there
+    assert walked[:2] == [(78.6, 281.5), (77.6, 281.1)] and walked[2] != (76.95, 281.15) and ui.clicked
