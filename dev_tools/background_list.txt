@@ -62,6 +62,7 @@ gap kibo/catch/STARLINK_SUCCESS.2 see-through and moving; 7 pictures of 7 places
 gap kibo/catch/STARLINK_SUCCESS.3 see-through and moving; 8 pictures of 7 places from 0.67 on, anything else up to 0.60
 gap kiboduel/DUEL_EDIT.jp 25 pictures of 7 places from 0.89 on, anything else up to 0.60
 gap kiboduel/DUEL_MAP_CHECK the lower ones with a mask over the title; 20 pictures of 5 places from 0.87 on, anything else up to 0.82
+gap kiboduel/DUEL_MAP_CHECK.jp the same title on other pages of the duel is next; the maps of 2 regions from 0.97 on, anything else up to 0.87
 gap kiboduel/DUEL_SLOT_EMPTY 16 pictures of 5 places from 0.99 on, anything else up to 0.75
 gap map/bigmap/BIGMAP_PLANE_100000 50 pictures from 0.84 on, anything else up to 0.48
 gap map/bigmap/BIGMAP_PLANE_100000.jp 28 pictures from 0.91 on, anything else up to 0.67
@@ -356,7 +357,6 @@ panel kiboduel/DUEL_AUTO_LOCKED
 panel kiboduel/DUEL_DEFEAT
 panel kiboduel/DUEL_EDIT
 panel kiboduel/DUEL_GUIDE_ARROW.2
-panel kiboduel/DUEL_MAP_CHECK.jp
 panel login/LOGIN_DOWNLOAD_RETRY.jp
 panel login/LOGIN_UPDATE_CONFIRM
 panel login/LOGIN_UPDATE_CONFIRM.jp

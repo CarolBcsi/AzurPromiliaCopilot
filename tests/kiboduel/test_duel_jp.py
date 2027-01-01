@@ -1,9 +1,12 @@
 import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.base.page.asset import MENU_BACK
 from assets.kiboduel.asset import (
     DUEL_CENTER_CHECK, DUEL_DEFEAT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK, DUEL_RETRY)
+from dev_tools.background_check import check_template, iter_templates
+from module.base.button import get_button
 from tasks.base.page import page_duel_center, page_duel_map
 from tasks.kiboduel.kiboduel import KiboDuel
 from tests.jp_util import jp, jp_only
@@ -25,6 +28,17 @@ class TestDuelJP:
         assert jp_only(main, DUEL_MAP_CHECK)
         assert main.ui_page_appear(page_duel_map)
         assert not main.appear(MENU_BACK)
+
+    @pytest.mark.parametrize('scene', ['purple', 'flowers', 'meadow', 'night'])
+    def test_map_of_another_region(self, scene):
+        # The title stands on the map itself: on the lighter one of シャルル村 it was not seen, the task hung
+        (state,) = [s for s in iter_templates() if s.key == 'kiboduel/DUEL_MAP_CHECK.jp']
+        assert check_template(state)[scene][0]
+
+    @pytest.mark.parametrize('name', ['jp_duel_center', 'jp_region_level', 'jp_duel_first'])
+    def test_same_title_on_other_pages(self, name):
+        frame = image_load(f'collection/kiboduel/{name}.webp')
+        assert bool(get_button(DUEL_MAP_CHECK).match(frame)) == (name == 'jp_region_level')
 
     @image('kiboduel/jp_duel_first.webp')
     def test_first(self, main: KiboDuel):

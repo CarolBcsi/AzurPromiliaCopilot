@@ -360,7 +360,8 @@ DUEL_MAP_CHECK = Asset(
             # source='~d2_now4.webp'
         ),
         Template(
-            lang='jp', area=(41, 26, 206, 52), color=(78, 120, 119)
+            lang='jp', area=(41, 26, 206, 52), color=(78, 120, 119), match=Template.match_template_luma_glyph,
+            similarity=0.89
             # source='~jp_duel_map.webp'
         ),
     )
