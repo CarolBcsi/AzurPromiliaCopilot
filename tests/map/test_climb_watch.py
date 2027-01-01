@@ -6,19 +6,24 @@ import pytest
 
 import tasks.map.control.control as control
 from tasks.map.control.climb_watch import (
-    BUTTON_INSIDE, BUTTON_OUTSIDE, ClimbWatch, is_fly_up_lit, is_picture_fresh, is_scene_resting)
+    BUTTON_INSIDE, BUTTON_OUTSIDE, SPEED_COLOUR, ClimbWatch, is_fly_up_lit, is_picture_fresh, is_scene_resting,
+    is_speed_shown)
 from tests.map.test_flight_nav import _DummyNav
 
 TILES = np.random.default_rng(7).integers(60, 190, (72, 128), np.uint8).repeat(10, 0).repeat(10, 1)
 
 
-def _scenery(seed=1, shade=0, lit=True):
+def _scenery(seed=1, shade=0, lit=True, speed=True):
     """A scene with texture, the mount in the middle another one each time"""
     image = np.roll(TILES, shade, 0).copy()
     image[:, 440:840] = np.random.default_rng(seed).integers(0, 255, (720, 400), np.uint8)
     image = np.dstack([image] * 3)
     button = np.array([12, 33, 48] if lit else [4, 4, 4])
     image[BUTTON_INSIDE] = (image[BUTTON_OUTSIDE] * .62 + button).astype(np.uint8)
+    # One digit, or three
+    image[515:540, 510:616] = 40
+    for x in (548, 560, 570)[:3 if speed else 1]:
+        image[520:533, x:x + 3] = SPEED_COLOUR
     return image
 
 
@@ -36,6 +41,10 @@ def test_scene_rests_only_while_nothing_but_the_mount_moves():
     assert not is_picture_fresh(_scenery(1), _scenery(1))
     # A few pixels up are a climb
     assert not is_scene_resting(_scenery(1), _scenery(2, shade=4))
+    # The mount beats its wings before half of the scene
+    after = _scenery(2)
+    after[360:, 100:290] = _scenery(3, shade=40)[360:, 100:290]
+    assert is_scene_resting(_scenery(1), after)
     # Nothing to tell it by
     sky = np.full((720, 1280, 3), 180, np.uint8)
     assert not is_scene_resting(sky, sky.copy())
@@ -76,6 +85,14 @@ def test_something_above_holds_her():
     assert _looks(watch, pictures) == ['', '', '', '', 'held']
     watch = ClimbWatch(_scenery(0), 100., aside=False)
     assert not any(_looks(watch, pictures))
+
+
+def test_as_high_as_she_may_fly_is_no_rock():
+    """JP 01-01: 100 m above the node she rose no further, a 0 for her speed"""
+    pictures = [_scenery(k, speed=False) for k in range(9)]
+    assert is_speed_shown(_scenery()) is True and is_speed_shown(pictures[0]) is False
+    assert is_speed_shown(np.zeros((720, 1280, 3), np.uint8)) is None
+    assert not any(_looks(ClimbWatch(_scenery(99), 100.), pictures))
 
 
 class _Sky:

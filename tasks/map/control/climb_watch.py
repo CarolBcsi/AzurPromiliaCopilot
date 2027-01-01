@@ -42,20 +42,44 @@ def is_picture_fresh(before, after):
     return cv2.absdiff(before[MOUNT_BODY], after[MOUNT_BODY]).mean() >= MOUNT_ALIVE
 
 
+# The speed she asks of her mount, green digits above its food bar: three of them while she flies, rises or pushes
+# against a rock, a single 0 while she hovers or is as high as she may fly. The first digit and the others
+SPEED_COLOUR = 72, 208, 156
+SPEED_FIRST = np.s_[518:536, 546:558]
+SPEED_OTHERS = np.s_[518:536, 559:582]
+SPEED_NEAR = 40
+SPEED_PIXELS = 10
+
+
+def is_speed_shown(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot in flight, RGB
+
+    Returns:
+        bool | None: If she pushes on, False with a 0 there, None if neither can be read
+    """
+    first, others = (int((cv2.absdiff(image[area], np.full_like(image[area], SPEED_COLOUR)).max(2)
+                          <= SPEED_NEAR).sum()) for area in (SPEED_FIRST, SPEED_OTHERS))
+    if others >= SPEED_PIXELS:
+        return True
+    return False if first >= SPEED_PIXELS and others < SPEED_PIXELS // 2 else None
+
+
 # 20 px blocks of the halved picture beside her and the mount, without minimap, quest lines, squad and buttons. JP
-# 01-01, seven climbs of 20 s: held under the claw of a node 88 to 100% of the blocks rest, rising 0 to 15% do, 45% with
-# nothing but far mountains left in view
+# 01-01 under the floating island of 迹影崖谷: a third to three quarters of the blocks that show anything rest, over the
+# others the mount beats its wings. Of 740 looks at a climb or a flight 6 had a quarter, never two in a row
 REST_BLOCK = 20
 REST_AREAS = ((60, 180, 220, 320), (420, 60, 500, 320), (500, 260, 580, 320))
 REST_LEVELS = 1.
-REST_TEXTURE = 6.
-REST_SHARE = .8
+REST_TEXTURE = 1.5
+REST_SHARE = .25
 REST_COUNT = 20
 
 
 def is_scene_resting(before, after):
     """
-    Whether the scene around her stands still to the pixel, what it never does while she rises or flies
+    Whether the scene around her stands still to the pixel, what it does not while she rises or flies
 
     Args:
         before, after (np.ndarray): Screenshots half a second apart or more, RGB
@@ -140,7 +164,8 @@ class ClimbWatch:
                 return 'dark'
         elif lit:
             self.darks = 0
-            self.rests = self.rests + 1 if is_scene_resting(before, image) else 0
+            # Pushing on and not moving is a rock, a 0 there only the height she may fly to
+            self.rests = self.rests + 1 if is_speed_shown(image) and is_scene_resting(before, image) else 0
             if self.rests >= self.HELD_LOOKS and self.aside:
                 return 'held'
         return ''
