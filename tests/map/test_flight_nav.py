@@ -1930,3 +1930,46 @@ class TestLatePicture:
         assert MapControl.mount_set(nav, ride) is (taps == 1) and len(tapped) == taps
         # As soon as it shows, or given up
         assert clock[0] - 800. <= min(lag + 1.5, nav.MOUNT_TIMEOUT + 1)
+
+
+def _scenery(seed, shade=0):
+    """A scene with texture, the mount in the middle another one each time"""
+    image = np.repeat(np.random.default_rng(7).integers(60, 190, (72, 128), np.uint8), 10, 0).repeat(10, 1)
+    image = np.roll(image, shade, 0)
+    image[:, 440:840] = np.random.default_rng(seed).integers(0, 255, (720, 400), np.uint8)
+    return np.dstack([image] * 3)
+
+
+def test_scene_rests_only_while_nothing_but_the_mount_moves():
+    from tasks.map.control.view_same import is_scene_resting
+
+    assert is_scene_resting(_scenery(1), _scenery(2))
+    # A few pixels up are a climb
+    assert not is_scene_resting(_scenery(1), _scenery(2, shade=4))
+    # Nothing to tell it by
+    sky = np.full((720, 1280, 3), 180, np.uint8)
+    assert not is_scene_resting(sky, sky.copy())
+
+
+@pytest.mark.parametrize('free_after, asides, left', [(0, [], 20.6), (1, [180.], 20.6), (9, [180., 90., 270.], 0.)])
+def test_a_long_climb_steps_out_from_under_what_holds_her(monkeypatch, free_after, asides, left):
+    """JP 01-01 13:57: 26.6 s of climbing under the claw of a node, and not a metre up."""
+    import tasks.map.control.control as ctrl_mod
+
+    clock, looks, moved, pulses = [100.], [0], [], []
+    nav = _DummyNav()
+    nav._flying, nav.nav_fly_has_stamina = True, False
+
+    def screenshot():
+        clock[0] += .25
+        looks[0] += 1
+        nav.device.image = _scenery(looks[0], shade=0 if len(moved) < free_after else 3 * looks[0])
+
+    nav.device.screenshot = screenshot
+    monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+    nav.minimap = SimpleNamespace(plane=None, position=(0., 0.))
+    nav.map_camera = 0.
+    nav.joystick = SimpleNamespace(fly_up_hold=lambda on: pulses.append(clock[0]), fly_vertical_release=lambda: None,
+                                   hold=lambda side, s, run=False: moved.append(side))
+    assert nav._fly_out_from_under(26.6) == pytest.approx(left, abs=.4)
+    assert moved == asides and len(pulses) == len(asides) + 1
