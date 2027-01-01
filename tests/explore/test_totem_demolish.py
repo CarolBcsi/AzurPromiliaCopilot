@@ -119,13 +119,15 @@ def _row(text, y=364):
     return SimpleNamespace(ocr_text=text, center=(808, y), score=1., button=text)
 
 
-@pytest.mark.parametrize('case', ['ok', 'chest', 'chests', 'single', 'unknown_dialog', 'titled_dialog', 'stays'])
+@pytest.mark.parametrize('case', ['ok', 'chest', 'chests', 'single', 'unknown_dialog', 'titled_dialog', 'jp_dialog',
+                                  'stays'])
 def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monkeypatch, case):
     ui = MagicMock()
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.is_in_main.return_value = True
     ui.is_field_combat.return_value = False
-    state = SimpleNamespace(dialog=case in ('unknown_dialog', 'titled_dialog'))
+    titles = {'titled_dialog': '拆除祖赞卡之梯', 'jp_dialog': 'ソザンカのはしごを撤去'}
+    state = SimpleNamespace(dialog=case == 'unknown_dialog' or case in titles)
     ui.appear.side_effect = lambda button, **kw: button == POPUP_CONFIRM and state.dialog and ui.device.click.called
     ui.appear_then_click.side_effect = lambda *a, **kw: setattr(state, 'dialog', False) or True
     ui.loop.side_effect = lambda **kw: iter(range(1 if case == 'single' else 5))
@@ -138,9 +140,9 @@ def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monk
         return [_row(dem.DEMOLISH if case == 'stays' else dem.BUILD)]
 
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)
-    title = '拆除祖赞卡之梯' if case == 'titled_dialog' else '重置进度'
+    title = titles.get(case, '重置进度')
     monkeypatch.setattr(OCR_MG_DIALOG, 'detect_and_ocr', lambda _: [SimpleNamespace(ocr_text=title, center=(640, 250))])
-    assert dem.demolish(ui, minigame_spec(10224)) is (case in ('ok', 'titled_dialog'))
+    assert dem.demolish(ui, minigame_spec(10224)) is (case == 'ok' or case in titles)
     if case in ('chest', 'chests', 'single'):
         ui.device.click.assert_not_called()
     else:
@@ -148,7 +150,7 @@ def test_demolish_taps_the_sole_row_twice_read_and_needs_the_build_row_back(monk
     if case == 'unknown_dialog':
         ui.appear_then_click.assert_not_called()
         ui.device.key_back.assert_called_once()
-    if case == 'titled_dialog':
+    if case in titles:
         ui.appear_then_click.assert_called_once_with(POPUP_CONFIRM, interval=2.)
 
 

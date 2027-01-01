@@ -181,7 +181,7 @@ def investigate_or_verify(ui, spec):
         stable = previous and math.dist(previous[0], fix.position) <= .25
         if rows:
             # The verified 12/10 entry was 调查 at (805,364).
-            if (len(rows) != 1 or ''.join((rows[0].ocr_text or '').split()) != '调查'
+            if (len(rows) != 1 or ''.join((rows[0].ocr_text or '').split()) != '调查'  # cn-only: rows of ActionRows
                     or math.dist(rows[0].center, (805, 364)) > 18.):
                 return SKIP
             seen = True

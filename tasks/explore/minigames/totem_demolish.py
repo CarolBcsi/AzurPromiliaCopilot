@@ -13,6 +13,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from module.base.words import variants
 from tasks.explore.minigames.race_finish import TIERS, closed_chests
 from tasks.explore.minigames.rewards import collect_result
 from tasks.explore.minigames.totem import standing_tower
@@ -20,7 +21,7 @@ from tasks.map.route.record import RouteRecord
 
 DEMOLISH = '拆除祖赞卡之梯'
 BUILD = '搭建祖赞卡之梯'
-# 拆除 has shown no dialog. Only a dialog with exactly one of these titles may be confirmed.
+# 拆除 has shown no dialog. Only a dialog with exactly one of these titles, or its JP text, may be confirmed.
 DEMOLISH_TITLES = ('拆除祖赞卡之梯',)
 
 
@@ -139,7 +140,7 @@ def demolish(ui, spec):
         # The chest row is read with its count in front too, 2宝箱
         if any('宝箱' in t for t in texts) or BUILD in texts:
             return False
-        actions = [r for r in rows if _texts([r])[0] == DEMOLISH]
+        actions = [r for r in rows if _texts([r])[0] == DEMOLISH]  # cn-only: rows of ActionRows
         if len(actions) != 1 or getattr(actions[0], 'score', 1.) < .9:
             previous = None
             continue
@@ -161,7 +162,7 @@ def demolish(ui, spec):
             lines = sorted(OCR_MG_DIALOG.detect_and_ocr(ui.device.image), key=lambda r: r.center[1])
             # The top line of the dialog is its title.
             title = (lines[0].ocr_text or '').strip() if lines else ''
-            if title in DEMOLISH_TITLES:
+            if any(title in variants(word) for word in DEMOLISH_TITLES):
                 logger.info(f'T16 pl={spec.id}: confirming the demolish dialog {title}')
                 ui.appear_then_click(POPUP_CONFIRM, interval=2.)
                 continue

@@ -8,8 +8,8 @@ word, or through a Keyword (find, find_ocr), which has both names.
 The check follows OCR text inside a function: what an OCR call returns, `.ocr_text`, a parameter called `text` or
 `ocr_text`, and the names made from them. It reports a CN literal, or a constant of the module made of them, compared
 with such text by `in`, `==`, startswith(), endswith(), find(), index(), count(), replace(), split() or a regex.
-The rows of the interact column come in CN words on JP too, minigames/action_rows.py: its ACTIONS are fine in the
-minigames.
+The rows of the interact column come in CN words on JP too, minigames/action_rows.py: its ACTIONS are fine for text that
+comes from an `OCR_... = ActionRows(...)`, and for nothing else.
 Fine are a word that the JP client writes the same way (some JP text of words_jp.json holds it, 特殊 or 体力), one
 whose JP text the same function names as well or gives to a helper, a list that has JP words of its own (one with
 kana), and a name that is set to what a helper made of the text (`text = shop_cn(text)`).
@@ -35,9 +35,8 @@ SKIP_FUNCTIONS = frozenset({
     'tasks/login/login.py::Login.handle_channel_sdk_login',
     'tasks/login/login.py::Login.handle_bilibili_cloud_lobby',
 })
-# The solvers that read the column with ActionRows, and the words it gives them
-ROWS_IN_CN = 'tasks/explore/minigames/'
-ACTION_ROWS = ROWS_IN_CN + 'action_rows.py'
+# What reads the column in CN words
+ACTION_ROWS = 'tasks/explore/minigames/action_rows.py'
 # Names of items, not words of words_jp.json: the JP client has the same characters in them
 SAME_NAMES = frozenset({'秘虹', '秘虹晶', '幻彩'})
 HAN = re.compile(r'[\u4e00-\u9fff]+')
@@ -83,13 +82,21 @@ def names_in(target):
 
 
 class FunctionCheck:
-    def __init__(self, function, constants, words, same):
+    def __init__(self, function, constants, words, same, rows=frozenset(), given=frozenset()):
+        """
+        Args:
+            rows (set[str]): Names of the OCRs that give `given` on JP as well
+            given (set[str]): Words of ActionRows
+        """
         self.constants = dict(constants)
         self.words = words
         self.same = same
+        self.rows, self.given = rows, given
         self.hits = []
         args = function.args
         self.tainted = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs] if a.arg in TEXT_PARAMS}
+        # Names whose text comes from `rows`, and from anything else
+        self.of_rows, self.of_others = set(), set(self.tainted)
         self.nodes = list(ast.walk(function))
         self.known = {n.value for n in self.nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)}
         # Words the function also looks for in every language
@@ -126,11 +133,34 @@ class FunctionCheck:
             return self.is_text(node.body) or self.is_text(node.orelse)
         return False
 
+    def sources(self, node):
+        """
+        Returns:
+            tuple[bool, bool]: If the text of an expression comes from `rows`, and if from anything else
+        """
+        rows = others = False
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name):
+                rows |= child.id in self.of_rows
+                others |= child.id in self.of_others
+            elif isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr in OCR_CALLS:
+                known = getattr(child.func.value, 'id', '') in self.rows
+                rows |= known
+                others |= not known
+        return rows, others
+
+    def is_row_text(self, node):
+        return self.sources(node) == (True, False)
+
     def bind(self, target, value):
         """Returns True if a name became text or a list of CN words that was not"""
         changed = False
         if self.is_text(value):
             for name in names_in(target):
+                for found, names in zip(self.sources(value), (self.of_rows, self.of_others)):
+                    if found and name not in names:
+                        names.add(name)
+                        changed = True
                 if name not in self.tainted:
                     self.tainted.add(name)
                     changed = True
@@ -176,13 +206,13 @@ class FunctionCheck:
         return (self.same[word] or any(text in self.known for text in self.words.get(word, ()))
                 or any(helped in word for helped in self.helped))
 
-    def report(self, node, strings, regex=False):
+    def report(self, node, strings, text, regex=False):
         everything = ''.join(strings)
         if KANA.search(everything):
             return
         for string in strings:
             for word in (HAN.findall(CHAR_CLASS.sub(' ', string)) if regex else [string]):
-                if not HAN.search(word) or self.fine(word):
+                if not HAN.search(word) or self.fine(word) or word in self.given and self.is_row_text(text):
                     continue
                 if regex and any(jp in everything for jp in self.words.get(word, ())):
                     continue
@@ -195,18 +225,20 @@ class FunctionCheck:
                 left, op, right = node.left, node.ops[0], node.comparators[0]
                 if isinstance(op, (ast.In, ast.NotIn, ast.Eq, ast.NotEq)):
                     if self.is_text(right):
-                        self.report(node, strings_of(left, self.constants))
+                        self.report(node, strings_of(left, self.constants), right)
                     elif self.is_text(left):
-                        self.report(node, strings_of(right, self.constants))
+                        self.report(node, strings_of(right, self.constants), left)
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 name, owner = node.func.attr, node.func.value
                 if name in RE_CALLS and isinstance(owner, ast.Name) and owner.id == 're':
-                    if len(node.args) > 1 and any(self.is_text(a) for a in node.args[1:]):
-                        self.report(node, strings_of(node.args[0], self.constants), regex=True)
+                    text = next((a for a in node.args[1:] if self.is_text(a)), None)
+                    if text is not None:
+                        self.report(node, strings_of(node.args[0], self.constants), text, regex=True)
                 elif name in RE_CALLS and any(self.is_text(a) for a in node.args) and not self.is_text(owner):
-                    self.report(node, strings_of(owner, self.constants), regex=True)
+                    self.report(node, strings_of(owner, self.constants), next(a for a in node.args if self.is_text(a)),
+                                regex=True)
                 elif name in TEXT_METHODS and self.is_text(owner) and node.args:
-                    self.report(node, strings_of(node.args[0], self.constants))
+                    self.report(node, strings_of(node.args[0], self.constants), owner)
         return self.hits
 
 
@@ -238,6 +270,17 @@ def action_words(root):
     return out
 
 
+def row_readers(root):
+    """
+    Returns:
+        frozenset[str]: Names of the ActionRows of the modules, `OCR_MG_INTERACT`
+    """
+    out = set()
+    for file in (root / 'tasks').rglob('*.py'):
+        out |= set(re.findall(r'^(\w+) = ActionRows\(', file.read_text(encoding='utf-8'), re.M))
+    return frozenset(out)
+
+
 def find_cn_text(root=PROJECT_ROOT):
     """
     Returns:
@@ -246,7 +289,7 @@ def find_cn_text(root=PROJECT_ROOT):
     words = json.loads((root / WORDS).read_text(encoding='utf-8')) if (root / WORDS).exists() else {}
     found = {}
     same = dict.fromkeys(SAME_NAMES, True)
-    given = dict.fromkeys(action_words(root), True)
+    given, rows = frozenset(action_words(root)), row_readers(root)
     for base in ('tasks', 'module'):
         for file in sorted((root / base).rglob('*.py')):
             rel = file.relative_to(root).as_posix()
@@ -270,8 +313,7 @@ def find_cn_text(root=PROJECT_ROOT):
                 body = '\n'.join(lines[function.lineno - 1:function.end_lineno])
                 if not TEXT_SOURCE.search(body):
                     continue
-                known = {**same, **given} if rel.startswith(ROWS_IN_CN) else same
-                for line, word in FunctionCheck(function, constants, words, known).run():
+                for line, word in FunctionCheck(function, constants, words, same, rows, given).run():
                     if COMMENT in lines[line - 1]:
                         continue
                     found.setdefault(f'{rel}::{name}::{word}', line)

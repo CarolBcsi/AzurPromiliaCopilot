@@ -1149,7 +1149,8 @@ def _start_herd(ui: WorldMinigames, spec: MinigameSpec, total: int) -> bool:
         if count is None and not story and retry.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
             # Wave 7b 20002 11:11:08: a third row appeared under the tap and the
             # list moved up 25 px, the tap landed between rows and nothing opened.
-            row = next((r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text == '对话'), None)
+            row = next((entry for entry in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                        if entry.ocr_text == '对话'), None)
             if row:
                 logger.info(f'T26 pl={spec.id}: no dialogue yet, tap 对话 again')
                 ui.device.click(row.button)

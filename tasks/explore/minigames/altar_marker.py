@@ -23,7 +23,7 @@ def lower_marker(image, rows):
             or len(rows) != 2):
         return None
     action, distance = sorted(rows, key=lambda row: row.center[1])
-    if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 6.
+    if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 6.  # cn-only: rows of ActionRows
             or not getattr(action, 'score', 0.) >= .96 or not getattr(distance, 'score', 0.) >= .97
             or not re.fullmatch(r'127[1-3]m', distance.ocr_text or '') or not hasattr(distance, 'box')):
         return None

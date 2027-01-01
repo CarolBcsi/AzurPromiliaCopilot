@@ -405,13 +405,14 @@ def _without_tracked_marker(rows, entrance=12062, image=None):
         # A tracked destination was far above the single activation
         # row on the lower side of the main pillar. Keep every other row.
         distance, action = sorted(rows, key=lambda row: row.center[1])
-        if (action.ocr_text.strip() == '开启' and math.dist(action.center, (808, 364)) <= 6.
+        if (action.ocr_text.strip() == '开启'  # cn-only: rows of ActionRows
+                and math.dist(action.center, (808, 364)) <= 6.
                 and re.fullmatch(r'[1-9]\d{2,3}m', distance.ocr_text.strip())
                 and math.dist(distance.center, (963, 213)) <= 6.):
             return [action]
         # 11:44:49: the far-right edge clipped the final m from 363m.
         # Confirm the complete number with its unit in a second crop.
-        if (image is not None and action.ocr_text.strip() == '开启'
+        if (image is not None and action.ocr_text.strip() == '开启'  # cn-only: rows of ActionRows
                 and math.dist(action.center, (808, 364)) <= 6. and math.dist(distance.center, (980, 233)) <= 6.
                 and re.fullmatch(r'[1-9]\d{2}', distance.ocr_text.strip())):
             ranges = [r for r in OCR_ALTAR_DISTANCE.detect_and_ocr(image) if 221 <= r.center[1] <= 245]
@@ -423,7 +424,7 @@ def _without_tracked_marker(rows, entrance=12062, image=None):
     if len(rows) != 3:
         return rows
     action, pin, distance = sorted(rows, key=lambda row: row.center[1])
-    if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 10
+    if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 10  # cn-only: rows of ActionRows
             or pin.ocr_text.strip() != '文' or math.dist(pin.center, (944, 484)) > 6
             or not re.fullmatch(r'[1-9]\d{2,3}m', distance.ocr_text.strip())
             or math.dist(distance.center, (944, 519)) > 6 or abs(pin.center[0] - distance.center[0]) > 4):

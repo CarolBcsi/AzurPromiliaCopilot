@@ -173,6 +173,26 @@ def test_screen_text_is_compared_in_every_language(tmp_path):
     assert [e.split('()')[0].split('Demo.')[1] for e in errors] == ['literal', 'constant', 'constant', 'regex']
     assert 'has_word()' in errors[0] and 'tasks/demo/demo.py:7' in errors[0]
 
+    # The words of the interact column are fine for what its own OCR reads, and only there
+    minigames = tmp_path / 'tasks' / 'explore' / 'minigames'
+    minigames.mkdir(parents=True)
+    (minigames / 'action_rows.py').write_text("ACTIONS = ('铲除', '领取')\n", encoding='utf-8')
+    (minigames / 'demo.py').write_text(
+        "OCR_ROWS = ActionRows((0, 0, 9, 9), name='OCR_ROWS')\n"
+        "def rows(image):\n"
+        "    found = OCR_ROWS.detect_and_ocr(image)\n"
+        "    return [row for row in found if row.ocr_text.strip() == '铲除']\n"
+        "def title(image):\n"
+        "    return OCR_TITLE.ocr_single_line(image) == '铲除'\n"
+        "def either(image, big):\n"
+        "    found = OCR_ROWS.detect_and_ocr(image)\n"
+        "    if big:\n"
+        "        found = OCR_PAGE.detect_and_ocr(image)\n"
+        "    return any(row.ocr_text == '铲除' for row in found)\n",
+        encoding='utf-8')
+    assert [e.split(': ')[1].split('()')[0] for e in check_cn_text(tmp_path)[4:]] == ['title', 'either']
+    (minigames / 'demo.py').unlink()
+
     # what is known passes, what is fixed has to leave the list
     keys = [f'tasks/demo/demo.py::Demo.{key}' for key in
             ('literal::铲除', 'constant::铲除', 'constant::领取', 'regex::领取', 'gone::领取')]
