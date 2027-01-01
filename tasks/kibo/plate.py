@@ -23,6 +23,7 @@ import numpy as np
 
 from alasio.base.image.color import rgb2luma
 
+from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.kibo.plate.asset import KIBO_PLATE_ICON, KIBO_PLATE_LEVEL
 from module.base.button import get_button, least_channel
 from module.base.lang import game_lang
@@ -195,8 +196,10 @@ BOSS_LEVEL, BOSS_LEVEL_OFF, BOSS_LEVEL_SIZE = (429, 48), 6, (1.75, 2.3)
 # The tracker of the quests names levels too (「Lv.77呼姆猴」)
 TRACKER_AREA = (40, 150, 300, 300)
 # The kana of the third goal of a challenge look like a 「Lv.」 (石陣ギミック, .66 to .68 at (193, 313) on the frames of
-# 10202 JP 12-31), and the guards of that altar were run away from
+# 10202 JP 12-31), and the guards of that altar were run away from. Only below the title of the goals:
+# .70 and more with it, at most .33 without on 5 films of 12-31 and 01-01
 TRACKER_BOTTOM_JP = 325
+GOALS_TITLE = .5
 # The HP bar of an enemy from the middle of its 「Lv.」, on a far one
 BAR_X = ((-18, 45), (-32, 31))
 BAR_Y = (7, 19)
@@ -295,10 +298,14 @@ def kibo_level_plates(image, area=PLATE_AREA, similarity=None, fine=False, track
             icon = (int(round(cx + x1 + LEVEL_ICON[0] * size)), int(round(cy + y1 + LEVEL_ICON[1] * size)))
             found.append(KiboPlate(icon=icon, similarity=round(float(sim), 3), scale=round(size, 2), level=True))
     plates = []
-    bottom = TRACKER_BOTTOM_JP if game_lang() == 'jp' else TRACKER_AREA[3]
+    left, top, right, bottom = TRACKER_AREA
+    if tracker and game_lang() == 'jp' and any(
+            left <= plate.icon[0] <= right and bottom < plate.icon[1] <= TRACKER_BOTTOM_JP for plate in found):
+        if get_button(MG_SUBMAP_CHALLENGE_CHECK).match(image, similarity=GOALS_TITLE):
+            bottom = TRACKER_BOTTOM_JP
     for plate in sorted(found, key=lambda p: -p.similarity):
         x, y = plate.icon
-        if tracker and TRACKER_AREA[0] <= x <= TRACKER_AREA[2] and TRACKER_AREA[1] <= y <= bottom:
+        if tracker and left <= x <= right and top <= y <= bottom:
             continue
         if all(not _same_plate(plate, p) for p in plates):
             plates.append(plate)

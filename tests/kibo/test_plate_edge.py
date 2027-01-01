@@ -4,6 +4,8 @@ import math
 import numpy as np
 from alasio.base.image.imfile import image_load
 
+from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from module.base.button import get_button
 from module.base.lang import game_lang, set_game_lang
 from tasks.explore.minigames import mole
 from tasks.kibo.plate import guard_levels
@@ -41,6 +43,12 @@ def test_the_goals_of_a_challenge_reach_lower_on_jp():
     before = game_lang()
     try:
         assert set_game_lang('cn') is None and guard_levels(image, area=mole.PLATE_BAND)
-        assert set_game_lang('jp') is None and not guard_levels(image, area=mole.PLATE_BAND)
+        # The plate of a kibo may stand there, but for the time of a challenge
+        assert set_game_lang('jp') is None and guard_levels(image, area=mole.PLATE_BAND)
+        title = next(t for t in get_button(MG_SUBMAP_CHALLENGE_CHECK).templates if t.lang == 'jp')
+        x1, y1, x2, y2 = title.area
+        image[y1:y2, x1:x2] = title.image
+        assert not guard_levels(image, area=mole.PLATE_BAND)
+        assert set_game_lang('cn') is None and guard_levels(image, area=mole.PLATE_BAND)
     finally:
         set_game_lang(before)
