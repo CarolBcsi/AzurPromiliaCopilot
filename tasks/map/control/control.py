@@ -1755,7 +1755,8 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         sides = list(self.FLY_HELD_SIDES)
         while climb_s > 0:
             # With no side left the rest is climbed where she is
-            watch, start = ClimbWatch(self.device.image, time.time(), aside=bool(sides)), time.time()
+            start = time.time()
+            watch = ClimbWatch(self.device.image, start, aside=bool(sides), streamed=self._nav_is_cloud())
             if not self._fly_climb_pulse(climb_s, watch):
                 return
             climb_s -= max(time.time() - start - watch.lost - watch.HELD_LOOKS * watch.INTERVAL, 0.)

@@ -917,6 +917,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             return image
 
         for attempt in range(2):
+            # Of now, also when the stream brings nothing new: a page that stands still sends no frames (the title
+            # screen, each of 36 starts on 01-01), and who waits for a second picture of it would wait for ever
             self._frame_time = time.time()
             mime_js = json.dumps(self._screenshot_mime)
             frame = self._eval(

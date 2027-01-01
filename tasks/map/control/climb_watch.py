@@ -117,16 +117,18 @@ class ClimbWatch:
     # Above so many seconds a picture is too old to tell anything of the climb
     LATE_MAX = 5.
 
-    def __init__(self, image, now, aside=True):
+    def __init__(self, image, now, aside=True, streamed=False):
         """
         Args:
             image (np.ndarray): Screenshot before the button is pressed, RGB
             now (float):
             aside (bool): She can step aside when something holds her down
+            streamed (bool): The pictures come over the net: when they stand still the stream does, and the game flies
+                on. Its PNG of the page brings the last picture again as one of now, so their time does not tell
         """
         self.image = image
         self.time = self.pressed = now
-        self.aside = aside
+        self.aside, self.streamed = aside, streamed
         self.rests = self.darks = 0
         # Seconds without a climb: the game stood still or had no finger on the button
         self.lost = 0.
@@ -149,8 +151,7 @@ class ClimbWatch:
             self.rests = self.darks = 0
             return ''
         if not is_picture_fresh(before, image):
-            # An old one of the cloud: only the stream stands still, she climbs on
-            if late < self.INTERVAL:
+            if not self.streamed:
                 self._lose(seconds)
             return ''
         lit = is_fly_up_lit(image)

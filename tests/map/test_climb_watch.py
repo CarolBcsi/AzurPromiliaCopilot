@@ -1,13 +1,19 @@
 """A climb in the air, watched by its pictures."""
+import base64
+import json
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import cv2
 import numpy as np
 import pytest
 
 import tasks.map.control.control as control
+from module.device import cloud_web
 from tasks.map.control.climb_watch import (
     BUTTON_INSIDE, BUTTON_OUTSIDE, SPEED_COLOUR, ClimbWatch, is_fly_up_lit, is_picture_fresh, is_scene_resting,
     is_speed_shown)
+from tests.device.test_cloud_frame import device  # noqa: F401
 from tests.map.test_flight_nav import _DummyNav
 
 TILES = np.random.default_rng(7).integers(60, 190, (72, 128), np.uint8).repeat(10, 0).repeat(10, 1)
@@ -63,9 +69,9 @@ def test_a_picture_that_stands_still_is_no_rock():
     frame = _scenery(1)
     watch = ClimbWatch(frame, 100.)
     assert not any(_looks(watch, [frame.copy() for _ in range(11)])) and watch.lost == pytest.approx(5.5)
-    # On the cloud only the stream stands still, she climbs on. Seconds too late it tells nothing
-    for late in 1., 9.:
-        watch = ClimbWatch(frame, 100.)
+    # On the cloud only the stream stands still, she climbs on, whether the picture is told late or not
+    for late in 0., 1., 9.:
+        watch = ClimbWatch(frame, 100., streamed=True)
         assert not any(_looks(watch, [frame.copy() for _ in range(11)], late)) and not watch.lost
 
 
@@ -140,6 +146,55 @@ class _Sky:
         if self.pressed and len(self.asides) >= self.rocks:
             self.height += 1.
         self.nav.device.image = _scenery(round(self.now * 4), int(self.height) * 3, lit=self.pressed)
+
+
+class _CloudSky(_Sky):
+    """The same over a stream that brings nothing new for some seconds while she climbs on"""
+
+    def __init__(self, monkeypatch, cloud, stalls):
+        self.frame, self.pngs = None, 0
+        cloud._cdp.evaluate_blob.side_effect = self.raw
+        cloud._eval = self.png
+        cloud._screenshot_interval, cloud._lag_since, cloud.is_cloud_web = MagicMock(), None, True
+        cloud._screen_size_checked = cloud._screen_black_checked = True
+        for name in 'stuck_record_check', '_on_new_screenshot', 'backend_send_preview':
+            monkeypatch.setattr(cloud, name, lambda: None, raising=False)
+        monkeypatch.setattr(cloud, 'screenshot_deque_append', lambda image: None, raising=False)
+        self.taken = cloud.screenshot
+        super().__init__(monkeypatch, stalls=stalls)
+        self.nav.device = cloud
+        monkeypatch.setattr(cloud, 'screenshot', self.screenshot, raising=False)
+
+    def screenshot(self):
+        self.now += .25
+        self.height += self.pressed
+        if self.frame is None or not self.stalls[0] <= self.now - 100. < self.stalls[1]:
+            self.frame = self.now, _scenery(round(self.now * 4), int(self.height) * 3, lit=self.pressed)
+        self.taken()
+
+    def raw(self, *args, **kwargs):
+        at, image = self.frame
+        if self.now - at > cloud_web.RAW_FRAME_AGE:
+            return 'no new frame'
+        meta = {'format': 'I420', 'w': 1280, 'h': 720, 'bytes': 1280 * 1080, 'primaries': 'bt709', 'full': False,
+                'matrix': 'smpte170m', 'layout': [[0, 1280], [1280 * 720, 640], [1280 * 900, 640]],
+                'at': at * 1000, 'age': (self.now - at) * 1000}
+        return json.dumps(meta).encode() + b'\n' + cv2.cvtColor(image, cv2.COLOR_RGB2YUV_I420).tobytes()
+
+    def png(self, *args, **kwargs):
+        self.pngs += 1
+        image = cv2.imencode('.png', self.frame[1][..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 0])[1]
+        return {'w': 1280, 'h': 720, 'b64': base64.b64encode(image.tobytes()).decode()}
+
+
+@pytest.mark.parametrize('seconds', [0., 3., 9.])
+def test_a_stream_that_stands_still_makes_no_climb_longer(monkeypatch, device, seconds):  # noqa: F811
+    """After a second without a new frame the cloud gives a PNG of the page: the old picture, with the time of now"""
+    sky = _CloudSky(monkeypatch, device, stalls=(4., 4. + seconds))
+    sky.nav._fly_climb_free(17.8)
+    assert not sky.asides and 68 <= sky.height <= 74
+    # Each of them told as new: nothing but the picture itself says that it is not
+    assert sky.pngs == max(seconds - 1., 0.) * 4 and not device.image_late
 
 
 @pytest.mark.parametrize('game, asides', [
