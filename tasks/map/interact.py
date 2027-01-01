@@ -19,6 +19,7 @@ import unicodedata
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.lang import game_lang
 from module.base.words import word_pattern
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
@@ -30,6 +31,8 @@ HUD_TEXTS = {
     # The random chests of the field (chest/row.webp) and blueprint chests (puzzle_interact_1 / 9 / 23 - 27)
     '开启宝箱': ('宝箱', '木制宝箱', '铁质宝箱', '银质宝箱', '金质宝箱', '神圣宝箱', '暗黑宝箱', '打开宝箱'),
 }
+# 開く in this small font was read so on every picture of the cage of 11010 (T28, 01-01 13:24)
+OPEN_JP = [(r'[開开]\s*[<＜〈]', '開く')]
 
 
 def loose(text):
@@ -72,6 +75,8 @@ def interact_ocr(keywords):
         Ocr: The OCR of the row column, its OCR_MATCH turns what the HUD shows into the texts of the keywords
     """
     ocr = Ocr(INTERACT_AREA, name='OCR_INTERACT')
+    if game_lang() == 'jp':
+        ocr.OCR_REPLACE = {'cn': OPEN_JP}
     ocr.OCR_MATCH = {'cn': [(keyword, pattern) for keyword in keywords for pattern in hud_patterns(keyword)]}
     return ocr
 

@@ -5,6 +5,7 @@ import pytest
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from module.base.lang import game_lang, set_game_lang
 from module.config.config import Config
 from module.ocr.keyword import Keyword
 from tasks.map.interact import WorldInteract, hud_patterns, interact_ocr
@@ -52,6 +53,16 @@ class TestHudTexts:
         assert ocr.after_process('特殊兑换') == '特殊兑换'
         assert ocr.after_process('奇波对决中心') == '奇波对决中心'
         assert hud_patterns(SHOP) == []
+
+    @pytest.mark.parametrize('lang, text', [('jp', '開く'), ('cn', '開<')])
+    def test_the_thin_ku_of_a_cage_row(self, lang, text):
+        # 11010, 01-01 13:24: nobody opened the cage
+        before = game_lang()
+        try:
+            set_game_lang(lang)
+            assert interact_ocr([CHEST]).after_process('開<') == text
+        finally:
+            set_game_lang(before)
 
 
 class TestRows:
