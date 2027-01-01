@@ -1723,8 +1723,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         img = getattr(getattr(self, 'device', None), 'image', None)
         if img is None or not isinstance(getattr(img, 'ndim', None), int):
             return None
+        # 視点01 was read with the CN 视 on ten pictures on end (20245, 01-01 14:01)
         txt = OCR_SCENIC_VIEW.ocr_single_line(img).replace(' ', '')
-        m = _VIEW_IDX_RE.fullmatch(txt)
+        m = _VIEW_IDX_RE.fullmatch(txt.replace('视点', '視点'))  # cn-only: what OCR makes of the JP word
         return int(m.group(1)) if m else None
 
     def _t21_select_view(self, wanted: int, total: int) -> bool:
@@ -1766,9 +1767,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _t21_target_framed(self) -> bool:
         """The subject in the banner varies (e.g. PL62053 is a chick). The lock ring is shared."""
+        from tasks.explore.minigames.photo import photo_found
+
         def found():
             return is_scenic_camera_shutter(self.device.image) and (
                 self.appear(MG_PHOTO_FOUND) or self.appear(MG_PHOTO_LOCK)
+                or game_lang() == 'jp' and photo_found(self.device.image)
             )
 
         if not found():
@@ -1801,6 +1805,27 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         elif hasattr(self.device, 'adb_shell'):
             self.device.adb_shell(['input', 'keyevent', '4'])
             self._mg_settle(1.0)
+
+    def _t21_photo_taken(self) -> Optional[bool]:
+        """
+        Close the preview of a photo and wait for what comes after it. 20245 (01-01 14:05): VICTORY swallowed the first
+        tap, and the world was back a moment after the visit had been given up.
+
+        Returns:
+            bool | None: True in the world again, False if neither shows, None with the viewfinder open: one more try
+        """
+        retry = Timer(2.)
+        for _ in self.loop(skip_first=False, timeout=Timer(9., count=5)):
+            if self.is_in_main():
+                return True
+            if self._t21_is_viewfinder_open():
+                return None
+            if retry.reached():
+                retry.reset()
+                self._t21_close_photo_preview()
+                if self.is_in_main():
+                    return True
+        return False
 
     def _t21_face_beam(self, spec: MinigameSpec, pos: tuple[float, float, float]) -> None:
         """
@@ -2022,13 +2047,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     if hasattr(self.device, 'click_record_remove'):
                         self.device.click_record_remove(SCENIC_SHUTTER)
                     self._mg_settle(1.4)
-                    if self.is_in_main():
-                        return DONE
-                    self._t21_close_photo_preview()
-                    if self.is_in_main():
-                        return DONE
-                    if not self._t21_is_viewfinder_open():
-                        return FAILED
+                    taken = self._t21_photo_taken()
+                    if taken is not None:
+                        return DONE if taken else FAILED
 
         self._mg_safe_exit()
         return FAILED

@@ -361,6 +361,9 @@ CASES = {
         case(function('tasks.explore.minigames.monument', 'outlined_object'))],
     'tasks/explore/minigames/monument.py:_behind_dots': [
         case(function('tasks.explore.minigames.monument', '_behind_dots'), nothing=(False,))],
+    # With the banner drawn on three grounds in tests/explore/test_minigame_photo.py
+    'tasks/explore/minigames/photo.py:photo_found': [
+        case(function('tasks.explore.minigames.photo', 'photo_found'))],
     'tasks/freebies/notice.py:red_dots': [
         case(function('tasks.freebies.notice', 'red_dots', (0, 0, 1280, 720)))],
     'tasks/kibo/plate.py:kibo_level_plates': [

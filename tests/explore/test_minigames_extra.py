@@ -461,7 +461,7 @@ def test_t21_scenic_challenge_cycles_to_valid_18064_camera_and_verifies_close(mo
     wm._mg_trigger_prompt = lambda *_a, **_kw: '开启挑战'
     wm._mg_dismiss_intro = lambda **_kw: None
     wm._mg_settle = lambda _s=1.0: None
-    wm.loop = lambda timeout=9.0: iter([0])
+    wm.loop = lambda timeout=9.0, **_kw: iter([0])
     wm.is_in_main = lambda: state['in_main']
     wm._mg_claim_all_rewards = lambda _sp, require_chest=False: DONE
     wm._mg_safe_exit = lambda: state.__setitem__('in_main', True) or True

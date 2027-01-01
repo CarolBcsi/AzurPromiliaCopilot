@@ -1,10 +1,13 @@
 """T21 viewfinder progression and reward evidence."""
 from types import SimpleNamespace
 
+import cv2
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import runner
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.photo import photo_found
 from tasks.map.world.world import FAILED
 
 
@@ -26,6 +29,11 @@ def test_t21_rechecks_camera_after_swallowed_tap(monkeypatch):
     ui, clicks = _camera(monkeypatch, ['视角01', '视角01', '视角02', '视角03', '视角03'])
     assert ui._t21_select_view(3, 3)
     assert clicks == [runner.SCENIC_VIEW_NEXT] * 3
+
+
+@pytest.mark.parametrize('text', ['視点01', '视点01', '视角01'])
+def test_t21_reads_the_number_in_both_languages(monkeypatch, text):
+    assert _camera(monkeypatch, [text])[0]._t21_read_view_index() == 1
 
 
 @pytest.mark.parametrize('bad_view', ['', '视角00', '视角04', '视角02/5', '当前视角01', '096170'])
@@ -696,3 +704,35 @@ def test_pl10149_filter_the_stale_cone_at_the_end_of_the_turn(monkeypatch, bad):
         assert [c.args[0] for c in ui.joystick.camera_turn.call_args_list] == pytest.approx((126., 52., 14.), abs=1.2)
         pulse.assert_called_once_with(ui.device, pytest.approx(3.5, abs=.2), 80)
         ui.camera_set.assert_not_called()
+
+
+@pytest.mark.parametrize('ground', [(20, 20, 20), (240, 250, 245), (230, 140, 30)])
+def test_jp_banner_tells_the_subject_in_the_frame_by_its_colour(ground):
+    # 20245, 01-01 14:04:56: ウミィを見つけた！ has other letters than the CN template
+    found, searched = np.full((2, 720, 1280, 3), ground, np.uint8)
+    assert not photo_found(found)
+    for image, colour in ((found, (40, 185, 175)), (searched, (225, 50, 60))):
+        cv2.rectangle(image, (512, 145), (834, 171), (252, 252, 252), -1)
+        cv2.putText(image, 'O MITSUKETA', (580, 165), cv2.FONT_HERSHEY_SIMPLEX, .6, colour, 2, cv2.LINE_AA)
+    assert photo_found(found) and not photo_found(searched)
+
+
+@pytest.mark.parametrize('pages, result', [
+    # The preview with VICTORY takes a tap without an answer, then it closes
+    (['preview'] * 3 + ['world'], True), (['preview', 'finder'], None), (['preview'] * 3, False)])
+def test_a_photo_is_over_when_the_world_is_back(monkeypatch, pages, result):
+    ui, _ = _camera(monkeypatch, [])
+    shown = {}
+
+    def frames(**_):
+        for page in pages:
+            shown['page'] = page
+            yield page
+
+    ui.loop = frames
+    ui.is_in_main = lambda: shown['page'] == 'world'
+    ui._t21_is_viewfinder_open = lambda: shown['page'] == 'finder'
+    closed = []
+    ui._t21_close_photo_preview = lambda: closed.append(shown['page'])
+    assert ui._t21_photo_taken() is result
+    assert closed == ['preview']

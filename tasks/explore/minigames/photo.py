@@ -18,6 +18,28 @@ _LOW = ((195, -35), (195, 40), (195, 100), (100, 100), (0, 100), (-100, 100),
         (-195, 100), (-195, 40), (-195, -35))
 
 
+# The banner of a photo challenge on JP: a red line while the subject is searched, a teal one once it is in the frame.
+# The middle of its white pill, the words differ by the subject
+PHOTO_BANNER = 516, 148, 831, 168
+
+
+def photo_found(image):
+    """
+    Args:
+        image: Screenshot
+
+    Returns:
+        bool: If the banner says that the subject is in the frame (○○を見つけた！)
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    x1, y1, x2, y2 = PHOTO_BANNER
+    h, s, v = cv2.split(cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV))
+    vivid = s > 90
+    return bool(((s < 40) & (v > 215)).mean() > .75 and (vivid & (h > 70) & (h < 100)).mean() > .025
+                and (vivid & ((h < 8) | (h > 170))).mean() < .01)
+
+
 def camera_order(spec, valid, total):
     """Try a much closer view of a crate at the same elevation angle, retaining the original views."""
     cameras = spec.objects_by_tag('1')
