@@ -35,8 +35,10 @@ ORDER_FIRST = (502, 266)
 ORDER_DRAGS = 8
 # The refresh icon of a card from its label 提交材料
 ORDER_REFRESH_OFFSET = (92, -114)
-# Top-left of the CN submit label relative to the material label of the same card.
+# Top-left of the submit label relative to the material label of the same card.
 ORDER_SUBMIT_DY = 116
+# The label 材料を渡す of JP is wider and starts left of and above 提交材料, the rest of the card is where it is on CN
+ORDER_LABEL_JP = (19, 5)
 # 闪亮的硬币 in the table currency
 HOME_COIN = 103
 # Tier pill above the card title -> HomeOrder.level
@@ -48,6 +50,27 @@ REGEX_ORDER_REWARD = re.compile(r'[Xx×]\s*(\d+)')
 ORDER_WEEKLY = 8
 GUIDE_ORDER_UPGRADES = (29, 44)  # One level before the higher reward bracket opens.
 GUIDE_EMPTY_BOARD_PLACES = 4  # One daily refresh adds four orders.
+
+
+def order_label(x, y):
+    """
+    Args:
+        x, y (int): Top-left of the material label of a card
+
+    Returns:
+        tuple[int, int]: Where the label of CN would be, for what is told by its distance from there
+    """
+    dx, dy = ORDER_LABEL_JP if game_lang() == 'jp' else (0, 0)
+    return x + dx, y + dy
+
+
+def is_order_submit_of(button, x, y):
+    """
+    Returns:
+        bool: If the submit button is on the card whose material label is at (x, y)
+    """
+    x, y = order_label(x, y)
+    return abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12
 
 
 class OrderTitleOcr(Ocr):
@@ -268,8 +291,7 @@ class HomeOrder(HomeUI):
             x, y = label.area[:2]
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
-            if button is not None and not (
-                    abs(button.area[0] - x) <= 12 and abs(button.area[1] - y - ORDER_SUBMIT_DY) <= 12):
+            if button is not None and not is_order_submit_of(button, x, y):
                 continue
             # The titles are wider on JP: 青銅のインゴットの超大量供給
             right = 125 if game_lang() == 'jp' else 95
@@ -466,10 +488,8 @@ class HomeOrder(HomeUI):
             if y1 >= ORDER_VIEW[1] and y2 <= ORDER_VIEW[3]:
                 buttons.append(result)
         if guide and buttons:
-            eligible = [(x, y + ORDER_SUBMIT_DY) for x, y, order, _, _ in self.order_cards()
-                        if not guide_costly_order(order)]
-            buttons = [b for b in buttons if any(abs(b.area[0] - x) <= 12 and abs(b.area[1] - y) <= 12
-                                                 for x, y in eligible)]
+            eligible = [(x, y) for x, y, order, _, _ in self.order_cards() if not guide_costly_order(order)]
+            buttons = [b for b in buttons if any(is_order_submit_of(b, x, y) for x, y in eligible)]
         return buttons
 
     def order_count(self):
@@ -631,7 +651,9 @@ class HomeOrder(HomeUI):
             out: page_home_order
         """
         dx, dy = ORDER_REFRESH_OFFSET
-        icons = self.match_multi(ORDER_REFRESH, search=(x + dx - 25, y + dy - 25, x + dx + 25, y + dy + 25))
+        label = order_label(x, y)
+        icon_x, icon_y = label[0] + dx, label[1] + dy
+        icons = self.match_multi(ORDER_REFRESH, search=(icon_x - 25, icon_y - 25, icon_x + 25, icon_y + 25))
         if not icons:
             logger.warning(f'No refresh icon on the card at {(x, y)}')
             return False
@@ -684,7 +706,7 @@ class HomeOrder(HomeUI):
                 again = False
                 for x, y, order, have, need in self.order_cards():
                     sig = order_sig(order)
-                    if want[sig] <= 0 or y + ORDER_REFRESH_OFFSET[1] - 13 < ORDER_VIEW[1]:
+                    if want[sig] <= 0 or order_label(x, y)[1] + ORDER_REFRESH_OFFSET[1] - 13 < ORDER_VIEW[1]:
                         continue
                     if not self.order_refresh_one(x, y):
                         return refreshed

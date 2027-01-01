@@ -188,6 +188,27 @@ class TestOrderCardsJP:
         assert submits == 4
 
     @image('home/jp_order_ready.webp')
+    def test_parts_of_a_card(self, main: Home, monkeypatch):
+        # The label of JP starts 19 px further left: no button was told to be of its card, so the coin guide handed
+        # nothing in, the income was missing in the record and no card was ever refreshed
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            (x, y, order, _, _), = main.order_cards()
+            button = next(b for b in main.iter_order_submit() if b.area[1] > 400)
+            assert main.order_of(button) == order
+            assert [b.area for b in main.iter_order_submit(guide=True)] == [button.area]
+            left = iter((6, 5, 5))
+            monkeypatch.setattr(main, 'order_refresh_left', lambda: next(left))
+            monkeypatch.setattr(main, 'wait_until_stable', lambda *args, **kwargs: True)
+            monkeypatch.setattr(main.device, 'click_record_clear', lambda: None, raising=False)
+            assert main.order_refresh_one(x, y)
+        finally:
+            set_game_lang('cn')
+        x1, y1, x2, y2 = main.device.clicks[-1].area
+        assert x1 < 594 < x2 and y1 < 240 < y2
+
+    @image('home/jp_order_ready.webp')
     def test_the_whole_title(self, main: Home, monkeypatch):
         # 閃錫の超大量買取 is short, 青銅のインゴットの超大量供給 ends 114 px right of the label
         from module.base.lang import set_game_lang
