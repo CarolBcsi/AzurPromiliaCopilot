@@ -24,6 +24,7 @@ from assets.kiboduel.asset import (
     LESSON_ROLE, LESSON_TAB)
 from module.base.button import ClickButton, get_button
 from module.base.frames import save_frame
+from module.base.lang import game_lang
 from module.base.words import has_any_word, has_word
 from module.device.control import insert_swipe
 from module.ocr.keyword import normalize
@@ -35,6 +36,7 @@ from tasks.base.rescue import read_dialog
 from tasks.kibo.box_record import RAISED_LEVEL, BoxRecord, marks_drop
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.name_votes import read_name
+from tasks.kiboduel.level_digits import prep_level
 from tasks.kiboduel.plan import is_row_of, on_plane, tier_of
 from tasks.kiboduel.record import DuelDeck
 from tasks.map.interact import WorldInteract
@@ -308,7 +310,7 @@ FIRST_LARGE_ART = (290, 190, 440, 340)
 FIRST_ARROW_Y = (456, 469)
 # Seconds the cards may be looked at in large, 选择首发奇波 counts down from 15
 FIRST_LOOK = 6
-# Prep page: the own 8 cards, "Lv.N" under each
+# Prep page: the own 8 cards, "Lv.N" under each. OCR on JP alone, see level_digits.py
 PREP_CARD_X0 = 385
 PREP_CARD_PITCH = 106.7
 OCR_DUEL_PREP = Ocr((350, 587, 1165, 608), name='OCR_DUEL_PREP')
@@ -781,6 +783,9 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: the duel prep page
         """
+        if game_lang() != 'jp':
+            return [prep_level(self.device.image, i) for i in range(DECK_SIZE)]
+        # Another font, there are no cards of it but those of Lv.20
         crops = [crop(self.device.image, prep_level_area(i), copy=False) for i in range(DECK_SIZE)]
         return [parse_level(text) for text, _ in OCR_DUEL_PREP.ocr_multi_lines(crops)]
 
