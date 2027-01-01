@@ -581,6 +581,10 @@ class Dungeon(EventStageRun, MainQuest, CombatDifficulty, CombatTeam, StaminaPot
             self.config.MainQuestWeek.update()
             self.config.MainQuestWeek.add(self.combat_claimed)
         self.main_quest_leave()
+        if self.combat_chest_unread:
+            self.dungeon_tiers.chest_unread('dungeon')
+            self.config.DungeonWeeklyLosses.add()
+            return self.combat_claimed, True
         if self.combat_defeated:
             logger.warning(f'Lost the fight of main quest {code}, the weekly runs wait for tomorrow')
             self.config.DungeonWeeklyLosses.add()

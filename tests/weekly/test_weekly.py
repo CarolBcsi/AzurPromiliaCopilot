@@ -362,6 +362,7 @@ class StubWeekly(Weekly):
         super().__init__(Config('template', task='Weekly'), device=ScreenshotDevice(
             np.zeros((720, 1280, 3), dtype=np.uint8)))
         self.unlocked, self.lose, self.remain = unlocked, lose, remain
+        self.unread = False
         self.runs = []
         self.delays = []
         self.config.task_delay = lambda **kwargs: self.delays.append(kwargs)
@@ -408,7 +409,8 @@ class StubWeekly(Weekly):
         if won:
             self.unlocked = min(max(self.unlocked, self.fighting + 1), 6)
         done = limit if won else 0
-        self.combat_claimed = done if claim else 0
+        self.combat_chest_unread = claim and won and self.unread
+        self.combat_claimed = done if claim and not self.unread else 0
         self.remain -= self.combat_claimed
         return done
 
@@ -434,6 +436,18 @@ class TestRun:
         assert main.runs == [(2, False), (3, False), (4, False), (3, True)]
         assert main.remain == 0
         assert main.delays == [{'server_update': 'weekday1-04:00'}]
+
+    def test_chest_unread(self, stub, monkeypatch, tmp_path):
+        # 01-01: two won fights without their chests, the second after the stamina was there again
+        from tasks.combat.tiers import TierMemory
+        monkeypatch.setattr('tasks.weekly.weekly.TierMemory', lambda config: TierMemory(config, folder=str(tmp_path)))
+        main = stub(unlocked=2, lose=3)
+        main.unread = True
+        main.run()
+        fights = len(main.runs)
+        assert main.runs[-1] == (2, True) and main.delays == [{'server_update': '04:00'}]
+        main.run()
+        assert len(main.runs) == fights and main.delays == [{'server_update': '04:00'}] * 2
 
     @pytest.mark.parametrize('error, tries', [(ChestKeptError, 1), (GameStuckError, 2)])
     def test_stuck_climb_is_not_repeated(self, stub, monkeypatch, tmp_path, error, tries):

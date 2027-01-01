@@ -23,6 +23,8 @@ CHEST_MULTI_BUTTON = ClickButton((815, 240, 955, 262), name='CHEST_MULTI_DROPDOW
 CHEST_MULTI_OPTIONS_AREA = (785, 268, 980, 460)
 CHEST_MULTI_OPTIONS_ABOVE = (785, 100, 980, 234)
 CHEST_MULTI_MAX = 3
+# Seconds the price of a chest is looked for: to one that fits, and while nothing at all is read
+CHEST_LOOK, CHEST_LOOK_BLIND = 2, 6
 
 
 def parse_chest_multiplier(text):
@@ -169,7 +171,10 @@ class CombatStamina(UI):
             in: chest popup
         """
         multiplier = price = None
-        for _ in self.loop(timeout=2):
+        look = Timer(CHEST_LOOK).start()
+        for _ in self.loop(timeout=CHEST_LOOK_BLIND):
+            if look.reached() and (price is not None or multiplier is not None):
+                break
             multiplier = self.chest_get_multiplier()
             price = self.chest_read_price(cost * (multiplier or 1))
             if price is None or multiplier is None and select:

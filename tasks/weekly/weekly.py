@@ -126,6 +126,8 @@ class WeeklyRemainCounter(TotalCounter):
 class Weekly(Combat, CombatDifficulty):
     # The boss and the difficulty fought, for combat_reopen()
     _weekly_selected = None
+    # The chest popup shows the claims of the week
+    _weekly_popup = False
     # What the last walk along the row of cards showed, None in it is a card that is not told
     weekly_row = ()
 
@@ -420,11 +422,16 @@ class Weekly(Combat, CombatDifficulty):
     def _combat_chest_decide(self):
         # Re-check the claims on the chest, a claim of another device may have used one
         remain = self.weekly_remain_get(chest=True)
+        # Only the popup of a weekly boss has the pill N/3. It has no multiplier, its price is that of the game data
+        self._weekly_popup = remain is not None
         if remain == 0:
             logger.warning('No weekly claim left, leave the chest')
             self.combat_done += 1
             return False
         return super()._combat_chest_decide()
+
+    def combat_chest_price_known(self):
+        return self._weekly_popup
 
     def weekly_call_growth(self, boss):
         """
@@ -515,6 +522,9 @@ class Weekly(Combat, CombatDifficulty):
         remain = self.weekly_remain_get()
         if remain == 0:
             self.weekly_delay_monday()
+            return
+        if not tiers.fights_left('weekly'):
+            self.config.task_delay(server_update='04:00')
             return
         stamina = self.stamina_get()
         if stamina is None:

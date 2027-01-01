@@ -111,6 +111,8 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
     # Runs finished in this call (chest reached), and claims among them
     combat_done = 0
     combat_claimed = 0
+    # A won chest of this call was left because its price was not read: the next one would be as well
+    combat_chest_unread = False
     # Stamina as last read or computed, None if unknown
     combat_resource = None
     # The last fight ended without a win: lost or stalled, the character is out of the stage
@@ -578,9 +580,12 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         shown, price = self.chest_look(self.combat_cost, select=self.combat_chest_multiplier > 1)
         if shown is None:
             if price is None:
-                return self._combat_chest_leave('neither its price nor its multiplier is read')
-            if price > self.combat_cost:
-                return self._combat_chest_leave(f'it costs {price} in place of {self.combat_cost}, no multiplier read')
+                if not self.combat_chest_price_known():
+                    return self._combat_chest_leave('neither its price nor its multiplier is read', unread=True)
+                logger.warning(f'Chest cost not readable, it is always {self.combat_cost} here')
+            elif price > self.combat_cost:
+                return self._combat_chest_leave(
+                    f'it costs {price} in place of {self.combat_cost}, no multiplier read', unread=True)
         cost = self.combat_cost
         if resource is not None and resource < cost:
             return self._combat_chest_leave(f'not enough to claim it: {resource} < {cost}')
@@ -612,20 +617,55 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
             self.combat_resource = resource - cost * mult
         return True
 
-    def _combat_chest_leave(self, reason):
+    def combat_chest_price_known(self):
+        """
+        Returns:
+            bool: If the popup on screen is surely of a chest that has one price only, then it need not be read
+        """
+        return False
+
+    def _combat_chest_leave(self, reason, unread=False):
         """
         A won chest that is not claimed as planned: never for more than that. The popup is kept in log/combat, and no
         further run of the stage is started for the same answer.
+
+        Args:
+            reason (str): For the log
+            unread (bool): If its price is not told. TierMemory.result() ends the fights of the day then, and the
+                player is told
 
         Returns:
             bool: False, for _combat_chest_decide()
         """
         from module.base.private import privacy_mask
         logger.warning(f'Leave the chest: {reason}')
-        save_frame(privacy_mask(self.device.image), 'combat', 'chest_left')
+        file = save_frame(privacy_mask(self.device.image), 'combat', 'chest_left')
+        if unread:
+            self.combat_chest_unread = True
+            self._combat_chest_tell(file)
         self.combat_done += 1
         self.combat_limit = self.combat_done
         return False
+
+    def _combat_chest_tell(self, file):
+        """
+        Args:
+            file (str | None): The picture of the popup
+        """
+        from module.notify import notify_lang, send, text
+        lang = notify_lang(self.config)
+        send(self.config, 'need_you', text(
+            lang, '打赢了，但宝箱没有领', 'A fight was won, its chest was not claimed',
+            '戦闘には勝利しましたが、宝箱を受け取っていません'), [
+            text(lang, '读不出这个宝箱要花多少体力或钥石，所以没有领，也没有花费。今天不再打这类关卡，其他任务照常',
+                 'The price of the chest was not readable, so it was left and nothing was spent. No more stages of '
+                 'this kind are fought today, the other tasks go on',
+                 '宝箱の消費量を読み取れなかったため、受け取らず、何も消費していません。この種類のステージは今日は'
+                 'もう戦いません。ほかのタスクは通常どおりです'),
+            text(lang, '请把截图发给我们，并先手动领取今天的奖励',
+                 'Please send us the screenshot, and claim the rewards of today by hand for now',
+                 'スクリーンショットをお送りください。今日の報酬は手動で受け取ってください'),
+            text(lang, f'截图：{file}', f'Screenshot: {file}', f'スクリーンショット：{file}') if file else ''])
 
     def _combat_chest_question(self):
         """
@@ -1005,6 +1045,7 @@ class Combat(FieldCombat, CombatStamina, CombatChestGoal, ApproachWalk):
         self.combat_claim = claim
         self.combat_done = 0
         self.combat_claimed = 0
+        self.combat_chest_unread = False
         self.combat_resource = None
         self.combat_defeated = False
         self.combat_result = None

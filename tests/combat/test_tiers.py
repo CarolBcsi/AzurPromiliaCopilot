@@ -133,8 +133,9 @@ class TestMemory:
         assert fought.count(4) == max(losses, 2 if won else 1)
 
 
-def fight(result='won', claimed=0, defeated=False):
-    return SimpleNamespace(combat_result=result, combat_claimed=claimed, combat_defeated=defeated)
+def fight(result='won', claimed=0, defeated=False, unread=False):
+    return SimpleNamespace(
+        combat_result=result, combat_claimed=claimed, combat_defeated=defeated, combat_chest_unread=unread)
 
 
 class TestResult:
@@ -171,6 +172,15 @@ class TestResult:
         assert not world.open().fights_left('dungeon')
         world.day = '2026-12-23'
         assert world.open().fights_left('dungeon')
+
+    def test_chest_unread(self, world):
+        # The price of a won chest was not read: one chest is lost, not one after the other
+        memory = world.open()
+        memory.result('crisis:CrisisStage_10501', 5, fight(unread=True))
+        assert not memory.fights_left('crisis') and memory.fights_left('weekly')
+        assert not world.open().fights_left('crisis')
+        world.day = '2026-12-23'
+        assert world.open().fights_left('crisis')
 
     def test_nothing_fought(self, world):
         # combat() without the stamina for a run is no fight, however often it is tried

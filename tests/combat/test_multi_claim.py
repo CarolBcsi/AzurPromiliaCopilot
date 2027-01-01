@@ -15,6 +15,7 @@ from tasks.combat.stamina import (
 )
 from tasks.dungeon.dungeon import Dungeon
 from tasks.dungeon.keywords import DailyDungeon
+from tasks.weekly.weekly import Weekly
 
 
 class TestChestMultiplierOcr:
@@ -181,8 +182,8 @@ class TestDropdownSelection:
 
 
 class TestChestAccountingAndSafety:
-    def _make_combat(self, cost=30, limit=0, reserve=0, max_mult=3):
-        c = Combat(config=Config('template', task='Dungeon'),
+    def _make_combat(self, cost=30, limit=0, reserve=0, max_mult=3, cls=Combat):
+        c = cls(config=Config('template', task='Dungeon'),
                    device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
         c.combat_cost = cost
         c.combat_limit = limit
@@ -258,7 +259,7 @@ class TestChestAccountingAndSafety:
 
     def _popup(self, monkeypatch, cost, shown, resource, settable=True):
         """The chest popup: its price is that of the selected multiplier"""
-        state = {'shown': shown, 'selected': [], 'frames': []}
+        state = {'shown': shown, 'selected': [], 'frames': [], 'sent': []}
 
         def select(self, target):
             state['selected'].append(target)
@@ -270,6 +271,7 @@ class TestChestAccountingAndSafety:
         monkeypatch.setattr(Combat, 'chest_get_multiplier', lambda self: state['shown'])
         monkeypatch.setattr(Combat, 'chest_set_multiplier', select)
         monkeypatch.setattr('tasks.combat.combat.save_frame', lambda *args: state['frames'].append(args[1:]))
+        monkeypatch.setattr('module.notify.send', lambda *args: state['sent'].append(args[1:]))
         return state
 
     @pytest.mark.parametrize('cost,shown,wanted,resource,claimed', [
@@ -310,6 +312,38 @@ class TestChestAccountingAndSafety:
         assert c._combat_chest_decide() is False
         assert c.combat_claimed == 0
         assert state['frames'] == [('combat', 'chest_left')]
+
+        # Nothing more of it today, and the player knows
+        assert c.combat_chest_unread and len(state['sent']) == 1
+
+    def test_price_read_late(self, monkeypatch, clock):
+        # A won chest is not given up at the first look: four seconds without any text
+        c = self._make_combat(cost=40, limit=1, max_mult=1)
+        c.device.screenshot = lambda: clock.tick(0.3)
+        state = self._popup(monkeypatch, 40, None, 120)
+        start = clock.now
+        monkeypatch.setattr(Combat, 'chest_read_price', lambda self, known=0: 40 if clock.now > start + 4 else None)
+        assert c._combat_chest_decide() is True
+        assert (c.combat_claimed, c.combat_resource, c.combat_chest_unread) == (1, 80, False)
+        assert state['frames'] == state['sent'] == []
+
+    @pytest.mark.parametrize('remain, price, claimed', [
+        # The popup of a weekly boss, its price is always that of the game data
+        (2, None, 1),
+        # Not seen that it is the one, a price that does not fit
+        (None, None, 0), (2, 64, 0),
+        # No claim left
+        (0, None, 0),
+    ])
+    def test_weekly_price_not_read(self, monkeypatch, clock, remain, price, claimed):
+        c = self._make_combat(cost=40, limit=3, max_mult=1, cls=Weekly)
+        c.device.screenshot = lambda: clock.tick(0.3)
+        self._popup(monkeypatch, 40, None, 120)
+        monkeypatch.setattr(Combat, 'chest_read_price', lambda self, known=0: price)
+        monkeypatch.setattr(Weekly, 'weekly_remain_get', lambda self, chest=False: remain)
+        assert c._combat_chest_decide() is bool(claimed)
+        assert (c.combat_claimed, c.combat_resource or 120) == (claimed, 120 - 40 * claimed)
+        assert c.combat_chest_unread == (remain != 0 and not claimed)
 
     def test_popup_still_opening(self, monkeypatch, clock):
         c = self._make_combat(cost=1, limit=1, max_mult=1)

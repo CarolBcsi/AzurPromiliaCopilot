@@ -3,7 +3,7 @@ Difficulties that were lost, so that a fight the team cannot win is not tried ag
 危机讨伐), and the limits of every loop that fights. config/<config>.tiers.json:
 {"tiers": {key: {"won": highest one won, "open": highest one open, "open_level": 星识等级 then,
 "lost": {tier: row}, "reached": row, "climb": {"tier", "week", "times"}}},
-"fights": {group: {"day", "calls", "unpaid"}},
+"fights": {group: {"day", "calls", "unpaid", "unread"}},
 "unproven": {key: {"day", "stages"}}}.
 
 - lost (the enemy won): a tier never won before is given up after one loss, one that was won after two in a row; it and
@@ -305,11 +305,11 @@ class TierMemory:
 
         group = key.split(':')[0]
         run = self.run.setdefault(group, [0, 0])
-        row = self.fights.get(group)
-        if row is None or row['day'] != server_day():
-            row = self.fights[group] = {'day': server_day(), 'calls': 0, 'unpaid': 0}
+        row = self.fights_row(group)
         run[0] += 1
         row['calls'] += 1
+        if main.combat_chest_unread:
+            self.chest_unread(group)
         if not paid:
             run[1] += 1
             row['unpaid'] += 1
@@ -324,13 +324,28 @@ class TierMemory:
     How many fights
     """
 
-    def begin(self, group):
+    def fights_row(self, group):
         """
-        Count a fight as it begins, for a limit that holds although the game or the worker stops in it
+        Returns:
+            dict: What is counted of the group today
         """
         row = self.fights.get(group)
         if row is None or row['day'] != server_day():
             row = self.fights[group] = {'day': server_day(), 'calls': 0, 'unpaid': 0}
+        return row
+
+    def chest_unread(self, group):
+        """
+        The price of a won chest was not read and the chest is lost: no more fights of the group today
+        """
+        self.fights_row(group)['unread'] = True
+        self.save()
+
+    def begin(self, group):
+        """
+        Count a fight as it begins, for a limit that holds although the game or the worker stops in it
+        """
+        row = self.fights_row(group)
         row['begun'] = row.get('begun', 0) + 1
         self.save()
 
@@ -345,13 +360,16 @@ class TierMemory:
     def fights_left(self, group):
         """
         Returns:
-            bool: False once a run of the task or the game day had as many fights as no rule asks for: the task stops
-                until the server update
+            bool: False once a run of the task or the game day had as many fights as no rule asks for, or the price
+                of a won chest was not read: the task stops until the server update
         """
         calls, unpaid = self.run.get(group, (0, 0))
         row = self.fights.get(group)
         if row is None or row['day'] != server_day():
             row = {'calls': 0, 'unpaid': 0}
+        if row.get('unread'):
+            logger.error(f'{group}: the price of a won chest was not read today, no more fights until tomorrow')
+            return False
         if calls < FIGHTS_RUN and row['calls'] < FIGHTS_DAY and unpaid < UNPAID_RUN and row['unpaid'] < UNPAID_DAY:
             return True
         logger.error(f'{group}: {calls} fights in this run and {row["calls"]} today, {unpaid} and {row["unpaid"]} '
