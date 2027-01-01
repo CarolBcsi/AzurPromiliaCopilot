@@ -33,8 +33,9 @@ ROWS_END = 500
 SURPRISE_BADGE = 480
 # Drags in one direction at most, the end of the list is told by its last row
 ROW_DRAGS = 5
-# Title of the stage card on the right, the card is a bit tilted
-OCR_CRISIS_TITLE = (800, 70, 1110, 160)
+# Title of the stage card on the right, the card is a bit tilted. The longest names of JP go to x 1185: cut at 1110,
+# 熱すぎる、でも食べたい was clicked until the task gave up (01-01)
+OCR_CRISIS_TITLE = (800, 70, 1210, 160)
 # 消耗： [ticket] 1 on the card
 OCR_CRISIS_COST = (1152, 446, 1175, 477)
 # Key counters at the top: 异辉晶钥石 (currency 412, surprise stages, x/5) on the left,

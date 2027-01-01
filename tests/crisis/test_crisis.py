@@ -36,6 +36,15 @@ class TestCrisis:
         main.crisis_stage = CrisisStage.find('CrisisStage_10201')
         assert main.ticket_get() == 8
 
+    @image('crisis/jp_catalog.webp')
+    def test_long_title(self, main: Crisis):
+        # まともな獲物 in the place of the last characters of the longest JP names, 13 of them
+        frame = main.device.image
+        title = frame[88:140, 815:1010].copy()
+        frame[86:145, 815:1195] = np.median(title, axis=(0, 1))
+        frame[103:155, 990:1185] = title
+        assert main.crisis_card(5) == CrisisStage.find('CrisisStage_10501')
+
 
 def test_normalize_tier():
     from tasks.crisis.crisis import normalize_tier
