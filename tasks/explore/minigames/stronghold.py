@@ -1054,6 +1054,19 @@ def leaves_out(ui, spec):
     return bool(short)
 
 
+def _strange_over(spec, strange, looks):
+    """
+    Plates that were not known before the objective are gone, or known by now
+
+    Returns:
+        tuple: `strange` and `looks` of a visit without any
+    """
+    if strange is not None:
+        logger.info(f'T29 pl={spec.id}: stood still {time.monotonic() - strange:.1f}s for plates that were not the '
+                    f'group\'s in {looks} looks, they are gone or known now')
+    return None, 0
+
+
 def _provoke(ui, spec, guards, deadline):
     """Hovering guards of PL11024 / PL20093: one provoked bout at most per call, under stronghold_provoke's checks."""
     if spec.id not in PROVOKE or time.monotonic() >= deadline - 10.:
@@ -1190,15 +1203,17 @@ def _clear_stronghold(ui, spec):
                     looks += 1
                     if (ui.field_special_kibo() is not None
                             or looks >= PAUSE_FRAMES and time.monotonic() - strange >= PAUSE_SECONDS):
+                        logger.info(f'T29 pl={spec.id}: plates that are not the group\'s after {looks} looks in '
+                                    f'{time.monotonic() - strange:.1f}s, the objective not shown, leaving')
                         return SKIP
                     previous = None
                     continue
-                strange, looks = None, 0
                 logger.info(f'T29 pl={spec.id}: only the group\'s own plates in view, objective not shown yet')
             elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
                 # as 01/1) does not hide that the objective runs
                 gate.hud(ui.appear(MG_STRONGHOLD_TREASURE))
+            strange, looks = _strange_over(spec, strange, looks)
             verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
             if paused == 0:
                 paused_at = time.monotonic()
@@ -1209,6 +1224,8 @@ def _clear_stronghold(ui, spec):
                 previous = None
                 continue
         else:
+            # Those of a minute ago say nothing of the next one
+            strange, looks = _strange_over(spec, strange, looks)
             paused = 0
         if glow is None:
             state = _objectives(ui, spec, len(guards))

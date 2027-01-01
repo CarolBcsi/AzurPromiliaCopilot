@@ -150,7 +150,7 @@ def test_t03_wave_with_its_own_beasts_around_goes_on(monkeypatch, seen):
     ui.is_auto_fighting = lambda: False
     monkeypatch.setattr(camps, 'enemy_bars', lambda image: [1] * (seen == 'bar'))
     monkeypatch.setattr(camps, 'kibo_level_plates', lambda image, **kw: [
-        SimpleNamespace(icon=(600, 300))] * (seen == 'level'))
+        KiboPlate((600, 300), .8, level=True)] * (seen == 'level'))
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
     monkeypatch.setattr(camps, '_purification_guard', lambda ui, *a: SKIP if ui.field_kibo_plates() else None)
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', lambda image: '0')
@@ -223,13 +223,38 @@ def test_a_garbled_name_under_a_small_tag_does_not_pause(monkeypatch):
 ])
 def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(monkeypatch, confirmed, tag, result):
     # PL11020 14:01:04: mid-fight, the bird's bar unread on that frame, the plate guard left at once.
+    assert _nest_visit(monkeypatch, confirmed, tag) == result
+
+
+@pytest.mark.parametrize('unknown, outcome, told', [
+    # Gone for a picture in between: counted from the beginning
+    ((0, 1, 3, 4, 6), 'fight', ['in 2 looks', 'in 2 looks', 'in 1 looks']),
+    ((0, 1, 3, 4, 5), SKIP, ['in 2 looks', 'after 3 looks'])])
+def test_t29_plates_without_a_name_are_waited_for_each_time_anew(monkeypatch, unknown, outcome, told):
+    log = []
+    from tasks.explore.minigames import stronghold
+    monkeypatch.setattr(stronghold.logger, 'info', log.append)
+    assert _nest_visit(monkeypatch, False, None, unknown, shown=7) == outcome
+    log = [line for line in log if 'stood still' in line or 'leaving' in line]
+    assert len(log) == len(told) and all(text in line for text, line in zip(told, log)), log
+
+
+def _nest_visit(monkeypatch, confirmed, tag, unknown=(0,), shown=0):
+    """
+    Args:
+        tag: Label and plate on every picture, None for a plate without a name on those of `unknown`
+        shown (int): First picture with the objective
+
+    Returns:
+        'fight' once the objective is read, or the outcome of the visit
+    """
     from tasks.explore.minigames import stronghold
 
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     spec = minigame_spec(11020)
     ui = _ui(monkeypatch, [tag[0]] if tag else [], [(tag or BAT)[1]])
     plates = ui.field_kibo_plates
-    ui.field_kibo_plates = lambda: plates() if tag or ui.device.image.max() == 0 else []
+    ui.field_kibo_plates = lambda: plates() if tag or ui.device.image.max() // 20 in unknown else []
     ui.is_in_main = lambda: True
     ui.appear = lambda button, **kw: button is not stronghold.POPUP_CONFIRM
     ui.is_combo = ui.is_auto_fighting = lambda: False
@@ -239,10 +264,11 @@ def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(mon
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
 
     def objectives(*args):
-        raise StopIteration('fight')
+        if ui.device.image.max() // 20 >= shown:
+            raise StopIteration('fight')
 
     def frames(**kw):
-        for i in range(4):
+        for i in range(shown + 4):
             ui.device.image = np.full((720, 1280, 3), i * 20, np.uint8)
             yield i
 
@@ -267,10 +293,9 @@ def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(mon
 
     monkeypatch.setattr(challenge_plates, 'challenge_gate', gate)
     try:
-        outcome = stronghold.clear_stronghold(ui, spec)
+        return stronghold.clear_stronghold(ui, spec)
     except StopIteration:
-        outcome = 'fight'
-    assert outcome == result
+        return 'fight'
 
 
 def test_a_group_name_cut_short_is_still_the_group(monkeypatch):
