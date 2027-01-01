@@ -21,17 +21,14 @@ SHOP_BUY = Asset(
         ),
     )
 )
-# 特殊兑换 of 夏露露村's 村长, the title of the shop panel
+# 特殊兑换 of 夏露露村's 村长: the emblem over the title of the shop panel (no text)
 SHOP_CHECK = Asset(
     path=_path_, name='SHOP_CHECK',
     match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(240, 104, 352, 137), color=(103, 104, 101)
-            # source='~shop2.webp'
-        ),
-        Template(
-            lang='jp', area=(235, 100, 356, 140), color=(126, 117, 108)
+            area=(274, 52, 320, 96), color=(124, 109, 103)
             # source='~jp_ac_8fe29446.webp'
         ),
     )

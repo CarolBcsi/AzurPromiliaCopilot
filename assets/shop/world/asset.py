@@ -31,34 +31,24 @@ BATCH_BUY_ON = Asset(
         ),
     )
 )
-# 城镇商店 / 云游商店 / 水果商店 / 伊冬书铺, the title of an NPC shop of the world that sells for 尤尼
+# 城镇商店 and 水果商店 / 云游商店 / 伊冬书铺, an NPC shop of the world that sells for 尤尼: the emblem over its title
+# (no text)
 WORLD_SHOP_CHECK = Asset(
     path=_path_, name='WORLD_SHOP_CHECK',
     match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(240, 104, 352, 137), color=(126, 120, 110)
-            # source='~SproutTown_open_3.webp'
+            area=(272, 56, 322, 98), color=(94, 123, 146)
+            # source='~jp_world_shop_town.webp'
         ),
         Template(
-            frame=2, area=(240, 84, 352, 114), color=(88, 102, 99)
-            # source='~SproutTraveller_open.webp'
-        ),
-        Template(
-            frame=3, area=(240, 104, 352, 137), color=(107, 107, 102)
-            # source='~VillageFruit_open.webp'
-        ),
-        Template(
-            frame=4, area=(240, 104, 352, 137), color=(106, 121, 110)
-            # source='~books_open.webp'
-        ),
-        Template(
-            lang='jp', area=(214, 85, 368, 112), color=(122, 121, 120)
+            frame=2, area=(266, 38, 326, 82), color=(141, 121, 127)
             # source='~jp_world_shop_traveller.webp'
         ),
         Template(
-            lang='jp', frame=2, area=(214, 108, 368, 133), color=(105, 123, 129)
-            # source='~jp_world_shop_town.webp'
+            frame=3, area=(272, 52, 322, 98), color=(106, 120, 109)
+            # source='~books_open.webp'
         ),
     )
 )

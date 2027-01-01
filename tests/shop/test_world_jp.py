@@ -21,7 +21,8 @@ class TestWorldShopJP:
     @image('shop/jp_world_traveller_panel.webp')
     def test_traveller_panel(self, main: WorldShop):
         # 行商ショップ, 未熟な源脈の実 selected: 1 for 10000, すべて購入
-        assert jp_only(main, WORLD_SHOP_CHECK, SHOP_BUY)
+        assert main.appear(WORLD_SHOP_CHECK)
+        assert jp_only(main, SHOP_BUY)
         assert main.appear(WORLD_SHOP_UNI)
         assert SPECIAL_PANEL.quantity.ocr_single_line(main.device.image) == 1
         assert main.shop_dialog_price(SPECIAL_PANEL) == 10000
@@ -38,4 +39,4 @@ class TestWorldShopJP:
     @image('shop/jp_world_town_shop.webp')
     def test_town_shop(self, main: WorldShop):
         # 街のショップ of メムメム
-        assert jp_only(main, WORLD_SHOP_CHECK)
+        assert main.appear(WORLD_SHOP_CHECK)

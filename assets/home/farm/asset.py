@@ -102,17 +102,13 @@ HIGH_STAR_SEED_ON = Asset(
         ),
     )
 )
-# Seed warehouse: the title 种子仓库
+# Seed warehouse 种子仓库: the three sprouts at the right of its title (no text)
 SEED_CHECK = Asset(
     path=_path_, name='SEED_CHECK',
     template=lambda: (
         Template(
-            area=(588, 99, 696, 129), color=(192, 182, 162)
+            area=(914, 100, 1006, 132), color=(215, 209, 194)
             # source='~farm_wheat_deposit.webp'
-        ),
-        Template(
-            lang='jp', area=(597, 95, 685, 131), color=(190, 180, 160)
-            # source='~page_home_seed.webp'
         ),
     )
 )

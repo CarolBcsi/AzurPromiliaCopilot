@@ -172,17 +172,15 @@ SOUL_CONFIRM = Asset(
         ),
     )
 )
-# 获得灵子, the showcase of a 灵子 just taken (its art, name, profession, stars), left by the skip button at the top right; the share button above the label is never touched
+# 获得灵子, the showcase of a 灵子 just taken (its art, name, profession, stars): the share button, never touched. Left by
+# the skip button at the top right (no text)
 SOUL_GET = Asset(
     path=_path_, name='SOUL_GET',
     button=(1224, 24, 1256, 56),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(1172, 630, 1228, 652), color=(218, 205, 170)
-            # source='~soul_get.webp'
-        ),
-        Template(
-            lang='jp', area=(1163, 633, 1222, 654), color=(226, 213, 175)
+            area=(1178, 596, 1216, 634), color=(191, 184, 166)
             # source='~jp_soulget.webp'
         ),
     )

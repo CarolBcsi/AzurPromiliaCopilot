@@ -45,17 +45,14 @@ BIGMAP_EXPLORE = Asset(
         ),
     )
 )
-# Big map: title 筛选 of the panel that picks which markers are drawn, opened by the button at the right
+# Big map: the icons of 商人 and 奇波对决 in the panel 筛选 that picks which markers are drawn, opened by the button
+# at the right (no text)
 BIGMAP_FILTER_CHECK = Asset(
     path=_path_, name='BIGMAP_FILTER_CHECK',
     template=lambda: (
         Template(
-            area=(897, 42, 953, 72), color=(199, 192, 177)
+            area=(922, 214, 956, 306), color=(229, 223, 212)
             # source='~filter_panel.webp'
-        ),
-        Template(
-            lang='jp', area=(899, 42, 1022, 72), color=(220, 215, 203)
-            # source='~jp_filter_panel.webp'
         ),
     )
 )
@@ -74,16 +71,13 @@ BIGMAP_GOTO_WORLD = Asset(
         ),
     )
 )
-# Big map: title 标记点 of the panel to place a marker of one's own, opened by a tap on the empty map
+# Big map: the red bin of the panel 标记点 to place a marker of one's own, opened by a tap on the empty map (no text)
 BIGMAP_MARK_CHECK = Asset(
     path=_path_, name='BIGMAP_MARK_CHECK',
+    button=(902, 40, 1002, 68),
     template=lambda: (
         Template(
-            area=(903, 44, 976, 70), color=(195, 187, 172)
-            # source='~s2_mark_panel.webp'
-        ),
-        Template(
-            lang='jp', area=(902, 40, 1002, 68), color=(215, 210, 198)
+            area=(1216, 90, 1258, 126), color=(208, 158, 148)
             # source='~jp_bigmap_marker.webp'
         ),
     )

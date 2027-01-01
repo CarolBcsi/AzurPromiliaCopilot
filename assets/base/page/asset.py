@@ -102,12 +102,17 @@ MENU_BACK = Asset(
         ),
     )
 )
-# Main menu: the label of the commission entry
+# Main menu: the label of the commission entry, or the camera and the power button at the top left (no text)
 MENU_CHECK = Asset(
     path=_path_, name='MENU_CHECK',
     match=Template.match_template_luma,
     similarity=0.78,
+    button=(1060, 522, 1120, 550),
     template=lambda: (
+        Template(
+            frame=2, area=(380, 94, 492, 122), color=(127, 144, 154)
+            # source='~jp_menu.webp'
+        ),
         Template(
             area=(1060, 522, 1120, 550), color=(66, 68, 70)
             # source='~c3cbaeb8774cb4777a8239b506c78c50d65fc50afbee1411b9a00a9238db1438.webp'

@@ -15,7 +15,8 @@ class TestDuelJP:
     @image('kiboduel/jp_duel_center.webp')
     def test_center(self, main: KiboDuel):
         # キボファイトセンター with おすすめ (JP 12-18)
-        assert jp_only(main, DUEL_CENTER_CHECK, DUEL_GOTO_MAP)
+        assert jp_only(main, DUEL_CENTER_CHECK)
+        assert main.appear(DUEL_GOTO_MAP)
         assert main.ui_page_appear(page_duel_center)
 
     @image('kiboduel/jp_duel_map.webp')

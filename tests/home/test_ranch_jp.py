@@ -41,5 +41,5 @@ class TestRanchJP:
     @image('home/jp_ranch_card.webp')
     def test_card(self, main: Home):
         # the card of a kibo put on the ranch: ・ハルシヨン Lv.28, 獲得アイテム一覧
-        assert jp_only(main, RANCH_CARD)
+        assert main.appear(RANCH_CARD)
         assert main.ranch_card() == KiboSpecies.find(500045)

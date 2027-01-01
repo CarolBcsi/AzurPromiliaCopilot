@@ -6,16 +6,13 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/home/sale'
 
-# 货品出售: the title 我的背包 of the stock panel (left of the cart)
+# 货品出售: the filter button below 我的背包, the stock panel left of the cart (no text)
 SALE_CHECK = Asset(
     path=_path_, name='SALE_CHECK',
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
-            lang='jp', area=(438, 127, 548, 152), color=(187, 182, 168)
-            # source='~jp_sale_page.webp'
-        ),
-        Template(
-            area=(446, 130, 537, 155), color=(170, 165, 151)
+            area=(438, 598, 466, 626), color=(244, 237, 220)
             # source='~cn_sale_page.webp'
         ),
     )
@@ -76,16 +73,12 @@ SALE_SORT_OFF = Asset(
         ),
     )
 )
-# 货品出售: the title 货品出售 of the cart panel
+# 货品出售: the coin at the top right of the cart panel (no text)
 SALE_TITLE = Asset(
     path=_path_, name='SALE_TITLE',
     template=lambda: (
         Template(
-            lang='jp', area=(934, 110, 1046, 138), color=(176, 170, 156)
-            # source='~jp_sale_page.webp'
-        ),
-        Template(
-            area=(936, 113, 1022, 138), color=(172, 166, 152)
+            area=(1186, 126, 1218, 158), color=(205, 189, 159)
             # source='~cn_sale_page.webp'
         ),
     )

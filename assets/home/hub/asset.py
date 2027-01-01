@@ -129,19 +129,15 @@ HOME_GOTO_ORDER = Asset(
         ),
     )
 )
-# Hub: label 货品出售 of the sales entry
+# Hub: the stall beside the label 货品出售 (no text)
 HOME_GOTO_SALE = Asset(
     path=_path_, name='HOME_GOTO_SALE',
     button=(204, 506, 340, 562),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(216, 509, 302, 537), color=(198, 193, 187)
-            # source='~hub_wide_satiety.webp'
-        ),
-        Template(
-            lang='jp', area=(218, 510, 320, 538), color=(197, 192, 186)
-            # source='~jp_hub_sale.webp'
+            area=(118, 500, 184, 562), color=(162, 152, 128)
+            # source='~hub_after_trade.webp'
         ),
     )
 )

@@ -6,8 +6,18 @@ in both languages.
 import pytest
 from alasio.base.image.imfile import image_load
 
-from assets.battle_pass.asset import TAB_REWARD_ON, TAB_TASK_ON
-from assets.home.hub.asset import HARVEST_CHECK, UPGRADE_CHECK
+from assets.base.page.asset import MENU_CHECK
+from assets.battle_pass.asset import SOUL_GET, TAB_REWARD_ON, TAB_TASK_ON
+from assets.codex.shop.asset import SHOP_CHECK
+from assets.home.farm.asset import SEED_CHECK
+from assets.home.hub.asset import HARVEST_CHECK, HOME_GOTO_SALE, UPGRADE_CHECK
+from assets.home.ranch.asset import RANCH_CARD
+from assets.home.sale.asset import SALE_CHECK, SALE_TITLE
+from assets.home.scene.asset import SEED_SHOP_CHECK
+from assets.home.tech.asset import TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3
+from assets.kiboduel.asset import DUEL_GOTO_MAP
+from assets.map.bigmap.asset import BIGMAP_MARK_CHECK
+from assets.shop.world.asset import WORLD_SHOP_CHECK
 from module.base.button import get_button
 from module.base.lang import set_game_lang
 
@@ -19,7 +29,38 @@ SIGNS = [
     (HARVEST_CHECK, 'home/harvest', (568, 189, 731, 217)),
     (UPGRADE_CHECK, 'home/upgrade', (552, 252, 730, 278)),
     (UPGRADE_CHECK, 'home/jp_upgrade', (552, 252, 730, 278)),
+    (MENU_CHECK, 'base/menu', (1060, 522, 1120, 550)),
+    (SOUL_GET, 'battle_pass/soul_get', (1163, 633, 1228, 654)),
+    (SOUL_GET, 'event/sim/jp_sim_soul', (1163, 633, 1228, 654)),
+    (SHOP_CHECK, 'codex/shop_top', (235, 100, 356, 140)),
+    (SEED_CHECK, 'home/seed_empty', (588, 95, 696, 131)),
+    (SEED_CHECK, 'home/jp_seed_card', (588, 95, 696, 131)),
+    (HOME_GOTO_SALE, 'home/hub', (216, 509, 320, 538)),
+    (HOME_GOTO_SALE, 'home/jp_hub', (216, 509, 320, 538)),
+    (RANCH_CARD, 'home/ranch_card', (550, 195, 662, 214)),
+    (RANCH_CARD, 'home/jp_ranch_card', (550, 195, 662, 214)),
+    (SALE_CHECK, 'home/sale_empty', (438, 127, 548, 155)),
+    (SALE_CHECK, 'home/jp_sale_empty', (438, 127, 548, 155)),
+    (SALE_TITLE, 'home/sale_empty', (934, 110, 1046, 138)),
+    (SALE_TITLE, 'home/jp_sale_cart', (934, 110, 1046, 138)),
+    (SEED_SHOP_CHECK, 'home/seed_shop', (200, 104, 392, 138)),
+    (SEED_SHOP_CHECK, 'home/jp_seed_pack', (200, 104, 392, 138)),
+    (TECH_CHECK, 'home/tech_page_flowers', (838, 326, 872, 348)),
+    (TECH_CHECK, 'home/jp_tech_landing', (838, 326, 872, 348)),
+    (TECH_GOTO_TREE_1, 'home/jp_tech_landing', (838, 326, 872, 348)),
+    (TECH_GOTO_TREE_2, 'home/jp_tech_landing', (1132, 296, 1168, 319)),
+    (TECH_GOTO_TREE_3, 'home/jp_tech_landing', (1039, 600, 1078, 622)),
+    (DUEL_GOTO_MAP, 'kiboduel/center', (1071, 562, 1189, 588)),
+    (DUEL_GOTO_MAP, 'kiboduel/jp_duel_center', (1071, 562, 1189, 588)),
+    (BIGMAP_MARK_CHECK, 'map/bigmap/mark', (902, 40, 1002, 70)),
+    (BIGMAP_MARK_CHECK, 'map/jp_marker_tracked', (902, 40, 1002, 70)),
+    (WORLD_SHOP_CHECK, 'shop/world_fruit', (214, 104, 368, 137)),
+    (WORLD_SHOP_CHECK, 'shop/world_books', (214, 104, 368, 137)),
+    (WORLD_SHOP_CHECK, 'shop/jp_world_town_shop', (214, 104, 368, 137)),
+    (WORLD_SHOP_CHECK, 'shop/jp_world_traveller_panel', (214, 84, 368, 114)),
 ]
+# Two signs of one page
+PAGES = ({SALE_CHECK, SALE_TITLE}, {TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3})
 
 
 @pytest.mark.parametrize('lang', ['cn', 'jp'])
@@ -31,7 +72,8 @@ def test_sign_without_words(asset, frame, words, lang):
     set_game_lang(lang)
     try:
         assert get_button(asset).match(frame)
-        for other in {sign for sign, _, _ in SIGNS} - {asset}:
+        same = {sign for page in PAGES if asset in page for sign in page}
+        for other in {sign for sign, _, _ in SIGNS} - {asset} - same:
             assert not get_button(other).match(frame)
     finally:
         set_game_lang('cn')

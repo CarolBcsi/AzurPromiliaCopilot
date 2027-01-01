@@ -22,26 +22,15 @@ MENU_GOTO_TECH = Asset(
         ),
     )
 )
-# 家园心得: the title over the scene
+# 家园心得: the icon of the card 工业 over the scene (no text)
 TECH_CHECK = Asset(
     path=_path_, name='TECH_CHECK',
     match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(108, 610, 207, 632), color=(161, 172, 159)
-            # source='~160515_xinde0.webp'
-        ),
-        Template(
-            lang='jp', area=(101, 610, 217, 632), color=(171, 181, 169)
+            area=(746, 96, 788, 138), color=(225, 189, 174)
             # source='~jp_tech_landing.webp'
-        ),
-        Template(
-            frame=2, area=(838, 326, 872, 348), color=(207, 202, 199)
-            # source='~cn_xinde0.webp'
-        ),
-        Template(
-            lang='jp', frame=2, area=(839, 327, 872, 346), color=(194, 191, 188)
-            # source='~jp_tech_landing2.webp'
         ),
     )
 )
@@ -56,47 +45,41 @@ TECH_CLOSE = Asset(
         ),
     )
 )
-# 家园心得: card 工业
+# 家园心得: the icon of the card 工业 (no text)
 TECH_GOTO_TREE_1 = Asset(
     path=_path_, name='TECH_GOTO_TREE_1',
     button=(645, 115, 890, 355),
+    match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(838, 326, 872, 348), color=(207, 202, 199)
-            # source='~160515_xinde0.webp'
-        ),
-        Template(
-            lang='jp', area=(839, 327, 872, 346), color=(194, 191, 188)
+            area=(746, 96, 788, 138), color=(225, 189, 174)
             # source='~jp_tech_landing.webp'
         ),
     )
 )
-# 家园心得: card 农牧
+# 家园心得: the icon of the card 农牧 (no text)
 TECH_GOTO_TREE_2 = Asset(
     path=_path_, name='TECH_GOTO_TREE_2',
     button=(940, 85, 1185, 325),
+    match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(1132, 297, 1168, 319), color=(193, 196, 183)
-            # source='~160515_xinde0.webp'
-        ),
-        Template(
-            lang='jp', area=(1135, 296, 1168, 314), color=(172, 176, 164)
+            area=(1040, 64, 1082, 106), color=(193, 211, 155)
             # source='~jp_tech_landing.webp'
         ),
     )
 )
-# 家园心得: card 冒险
+# 家园心得: the icon of the card 冒险 (no text)
 TECH_GOTO_TREE_3 = Asset(
     path=_path_, name='TECH_GOTO_TREE_3',
     button=(845, 390, 1090, 630),
+    match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
-            area=(1040, 600, 1078, 622), color=(187, 194, 197)
-            # source='~160515_xinde0.webp'
-        ),
-        Template(
-            lang='jp', area=(1039, 601, 1071, 619), color=(167, 175, 178)
+            area=(943, 368, 985, 410), color=(163, 200, 225)
             # source='~jp_tech_landing.webp'
         ),
     )

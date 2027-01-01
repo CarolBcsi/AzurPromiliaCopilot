@@ -2,7 +2,7 @@ import pytest
 from alasio.testing.screenshot import image
 
 from assets.home.tech.asset import (
-    TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_LEARN, TECH_PANEL, TECH_TREE_CHECK)
+    TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3, TECH_LEARN, TECH_PANEL, TECH_TREE_CHECK)
 from tasks.base.page import page_home_tech, page_home_tech_tree
 from tasks.home.home import Home
 from tests.jp_util import jp, jp_only
@@ -14,7 +14,8 @@ class TestTechJP:
     @image('home/jp_tech_landing.webp')
     def test_landing(self, main: Home):
         # 農園の心得 with the cards 工業 / 農牧 / 冒険 (JP 12-18)
-        assert jp_only(main, TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2)
+        for asset in (TECH_CHECK, TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3):
+            assert main.appear(asset)
         assert main.ui_page_appear(page_home_tech)
         assert not main.ui_page_appear(page_home_tech_tree)
 

@@ -254,17 +254,13 @@ DUEL_GOTO_CENTER = Asset(
         ),
     )
 )
-# 推荐训练家 of the card of 地区挑战, opens the duel map with the next duelist to beat
+# 地区挑战: the bar code of the card of the next duelist to beat, opens the duel map with him (no text)
 DUEL_GOTO_MAP = Asset(
     path=_path_, name='DUEL_GOTO_MAP',
     button=(700, 200, 1190, 590),
     template=lambda: (
         Template(
-            area=(1071, 565, 1189, 588), color=(173, 187, 213)
-            # source='~c02_center.webp'
-        ),
-        Template(
-            lang='jp', area=(1096, 562, 1189, 588), color=(156, 173, 205)
+            area=(745, 474, 875, 520), color=(231, 237, 248)
             # source='~jp_duel_center.webp'
         ),
     )

@@ -362,7 +362,8 @@ def test_the_page_of_a_learnt_node_is_closed_before_the_next_one(clock, monkeypa
     assert not device.up or closed == 0
 
 
-@pytest.mark.parametrize('title,back', [('习得成功', 1), ('習得完', 1), ('習得完了', 1), ('获得!', 0), ('习得', 0), ('', 0)])
+@pytest.mark.parametrize('title,back', [
+    ('习得成功', 1), ('習得完', 1), ('習得完了', 1), ('获得!', 0), ('习得', 0), ('', 0)])
 def test_the_page_of_a_learnt_node_is_known_everywhere(clock, monkeypatch, title, back):
     from tasks.base import popup
 

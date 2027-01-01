@@ -213,7 +213,7 @@ class TestSaleCN:
 class TestSaleJP:
     @image('home/jp_hub_sale.webp')
     def test_hub_entry(self, main: Home):
-        assert jp_only(main, HOME_GOTO_SALE)
+        assert main.appear(HOME_GOTO_SALE)
 
     @image('home/jp_sale_report.webp')
     def test_report_covers_the_page(self, main: Home):
@@ -222,7 +222,8 @@ class TestSaleJP:
 
     @image('home/jp_sale_empty.webp')
     def test_page(self, main: Home):
-        assert jp_only(main, SALE_CHECK, SALE_TITLE, SALE_MAX_MODE, SALE_SORT_OFF, SALE_CONFIRM)
+        assert main.appear(SALE_CHECK) and main.appear(SALE_TITLE)
+        assert jp_only(main, SALE_MAX_MODE, SALE_SORT_OFF, SALE_CONFIRM)
         assert sale_week(main.device.image) == 0
         assert OCR_SALE_INCOME.ocr_single_line(main.device.image) == 0
 

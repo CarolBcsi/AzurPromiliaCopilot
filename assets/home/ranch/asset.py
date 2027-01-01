@@ -22,16 +22,12 @@ HOME_GOTO_RANCH = Asset(
         ),
     )
 )
-# 牧场管理: the card of a kibo tapped, 产出列表
+# 牧场管理: the card of a kibo tapped, the icon of its satiety (no text)
 RANCH_CARD = Asset(
     path=_path_, name='RANCH_CARD',
     template=lambda: (
         Template(
-            area=(551, 196, 607, 214), color=(209, 213, 189)
-            # source='~160205_tap_kibo.webp'
-        ),
-        Template(
-            lang='jp', area=(550, 195, 662, 211), color=(210, 215, 194)
+            area=(646, 140, 676, 168), color=(217, 216, 152)
             # source='~jp_ranch_card.webp'
         ),
     )

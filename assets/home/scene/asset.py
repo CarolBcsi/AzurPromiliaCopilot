@@ -240,19 +240,15 @@ SCENE_CHECK = Asset(
         ),
     )
 )
-# 栗栗花小铺, the seed shop of 栗栗花 in the homestead
+# 栗栗花小铺, the seed shop of 栗栗花 in the homestead: the sack over its title (no text)
 SEED_SHOP_CHECK = Asset(
     path=_path_, name='SEED_SHOP_CHECK',
     match=Template.match_template_luma,
     similarity=0.7,
     template=lambda: (
         Template(
-            area=(232, 105, 362, 135), color=(100, 114, 113)
-            # source='~shop.webp'
-        ),
-        Template(
-            lang='jp', area=(200, 104, 392, 138), color=(125, 123, 115)
-            # source='~jp_seed_shop.webp'
+            area=(274, 54, 320, 98), color=(90, 103, 105)
+            # source='~jp_seed_pack.webp'
         ),
     )
 )
