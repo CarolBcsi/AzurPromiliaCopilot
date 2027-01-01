@@ -101,7 +101,7 @@ class _Sky:
     def __init__(self, monkeypatch, rocks=0, missed=0, stalls=(0, 0), moves=10.):
         self.now, self.rocks, self.missed, self.stalls, self.moves = 100., rocks, missed, stalls, moves
         self.height = self.x = 0.
-        self.pressed = self.presses = 0
+        self.pressed = self.presses = self.lifted = 0
         self.asides, self.cameras = [], []
         self.nav = nav = _DummyNav()
         nav._flying, nav.nav_fly_has_stamina, nav.map_camera = True, False, None
@@ -111,7 +111,8 @@ class _Sky:
             update=lambda *args, **kwargs: SimpleNamespace(position=(self.x, 0.)))
         nav.joystick = SimpleNamespace(
             camera=77., fly_up_hold=self.press, fly_vertical_release=self.lift, hold=self.hold)
-        monkeypatch.setattr(control.time, 'time', lambda: self.now)
+        for clock in 'time', 'perf_counter':
+            monkeypatch.setattr(control.time, clock, lambda: self.now)
         self.screenshot()
 
     def press(self, on):
@@ -120,8 +121,11 @@ class _Sky:
 
     def lift(self):
         self.pressed = False
+        self.lifted = self.now
 
     def hold(self, side, seconds, run=False):
+        # JP 01-01 17:04:17: put down as the other finger came up, the stick was missed
+        assert self.now - self.lifted >= .3
         self.now += seconds
         self.asides.append(side)
         self.cameras.append(self.nav.joystick.camera)
@@ -139,7 +143,7 @@ class _Sky:
 
 
 @pytest.mark.parametrize('game, asides', [
-    ({}, []), ({'stalls': (2., 7.5)}, []), ({'missed': 3}, []), ({'rocks': 1}, [180.]), ({'rocks': 2}, [180., 90.])])
+    ({}, []), ({'stalls': (2., 7.5)}, []), ({'missed': 3}, []), ({'rocks': 1}, [180.]), ({'rocks': 2}, [180., 180.])])
 def test_a_long_climb_is_climbed_whatever_comes_between(monkeypatch, game, asides):
     """17.8 s at four pictures a second"""
     sky = _Sky(monkeypatch, **game)
@@ -152,8 +156,8 @@ def test_a_long_climb_is_climbed_whatever_comes_between(monkeypatch, game, aside
 def test_a_rock_on_all_sides_ends_the_steps_not_the_climb(monkeypatch):
     sky = _Sky(monkeypatch, rocks=9)
     sky.nav._fly_climb_free(17.8)
-    assert sky.asides == [180., 90., 270.] and 24. <= sky.now - 100. <= 32.
+    assert sky.asides == [180., 180., 90.] and 26. <= sky.now - 100. <= 36.
     # A side that does not move her is followed by the next at once
     sky = _Sky(monkeypatch, rocks=9, moves=0.)
     sky.nav._fly_climb_free(17.8)
-    assert sky.asides == [180., 90., 270.] and sky.now - 100. <= 26.
+    assert sky.asides == [180., 180., 90.] and sky.now - 100. <= 30.

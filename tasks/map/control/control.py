@@ -253,11 +253,14 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
     NAV_FLY = True
     # Stop holding FLY_UP when flight stamina drops below this (cruising recovers stamina on hang-fly mounts)
     FLY_STAMINA_CLIMB_MIN = 0.35
-    # A climb of this length on, in seconds, is watched for something above her. Held, she flies so many seconds aside,
-    # a side that moves her less than so many metres is none
+    # A climb of this length on, in seconds, is watched for something above her. Held, she flies out to one side after
+    # the other: degrees from where the view goes, and seconds, 1.2 of them are 7 m. A side that moves her less than so
+    # many metres is none
     FLY_HELD_CLIMB = 4.
-    FLY_HELD_STEP = 1.2
+    FLY_HELD_SIDES = (180., 1.2), (180., 2.4), (90., 2.4)
     FLY_HELD_MOVED = 2.
+    # Seconds between one finger up and another one down: the game misses that one otherwise
+    FLY_FINGER_REST = .4
     # Emergency gentle descent if stamina drops dangerously low while airborne
     FLY_STAMINA_LAND_MIN = 0.18
     # Resume climb / takeoff once stamina recovers above this
@@ -1747,27 +1750,28 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
         A long climb, with an eye on whether she rises at all. JP 01-01, node 迹影崖谷: a rock no mesh tells of hangs
         over it. 13:57 the takeoff carried her under it, 26.6 s of climbing ended where they began, 15:34 they ended
         after ten, and both times the flight to 10270 met the rock deck it was to cross. She came in with the open sky
-        behind her: back is the first way tried.
+        behind her: back is the way out.
         """
-        turns = [180., 90., -90.]
+        sides = list(self.FLY_HELD_SIDES)
         while climb_s > 0:
             # With no side left the rest is climbed where she is
-            watch, start = ClimbWatch(self.device.image, time.time(), aside=bool(turns)), time.time()
+            watch, start = ClimbWatch(self.device.image, time.time(), aside=bool(sides)), time.time()
             if not self._fly_climb_pulse(climb_s, watch):
                 return
             climb_s -= max(time.time() - start - watch.lost - watch.HELD_LOOKS * watch.INTERVAL, 0.)
             logger.info(f'Fly climb: held from above at {self.minimap.position}, {climb_s:.1f}s to go')
-            while turns and not self._fly_step_aside(turns.pop(0)):
+            while sides and not self._fly_step_aside(*sides.pop(0)):
                 pass
-            if not turns:
+            if not sides:
                 self._nav_count('fly_held')
             if not self.is_flying():
                 return
 
-    def _fly_step_aside(self, turn):
+    def _fly_step_aside(self, turn, seconds):
         """
         Args:
             turn (float): From where the view goes, degrees clockwise
+            seconds (float):
 
         Returns:
             bool: If it moved her
@@ -1778,12 +1782,18 @@ class MapControl(KeepOffMixin, MountSnackMixin, NavState):
             camera = self.map_camera or 0.
         self.joystick.camera = camera
         before = self.minimap.position
-        self.joystick.hold((camera + turn) % 360., self.FLY_HELD_STEP, run=True)
-        self.device.screenshot()
+        self._fly_finger_rest()
+        self.joystick.hold((camera + turn) % 360., seconds, run=True)
+        self._fly_finger_rest()
         after = self.minimap.update(self.device.image, now=time.time(), rotation=False).position
         moved = distance(before, after) if before is not None and after is not None else None
         logger.info(f'Fly climb: {turn:.0f} from the view, moved {moved}')
         return moved is None or moved >= self.FLY_HELD_MOVED
+
+    def _fly_finger_rest(self):
+        timer = Timer(self.FLY_FINGER_REST).start()
+        while not timer.reached():
+            self.device.screenshot()
 
     def _fly_climb_look(self, watch):
         """
