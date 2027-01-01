@@ -129,7 +129,8 @@ def test_close_plate_counts_only_with_another_kibo_named(monkeypatch, name, verd
         assert camps._close_plate(image) is (verdict != CLEAR)
 
 
-def test_t03_wave_with_its_own_beasts_around_goes_on(monkeypatch):
+@pytest.mark.parametrize('seen', ['bar', 'level', 'nothing'])
+def test_t03_wave_with_its_own_beasts_around_goes_on(monkeypatch, seen):
     # PL20128 06:24:57: 0/3, Lv.61 凶兽 fighting around the character, a 0.70 icon match beside a bare level.
     spec = minigame_spec(20128)
     ui = _ui(monkeypatch, [BEAST[0]], [BEAST[1]])
@@ -143,15 +144,17 @@ def test_t03_wave_with_its_own_beasts_around_goes_on(monkeypatch):
     ui.loop = frames
     ui.is_in_main = lambda: True
     ui.appear = lambda button, **kw: button is camps.MG_SUBMAP_CHALLENGE_CHECK
-    ui.is_combo = lambda: True
+    # The first look on JP, 01-01 12:37:58: nothing struck yet, the bar under the buttons, the Lv.61 read
+    ui.is_combo = lambda: seen == 'bar'
     ui.is_auto_fighting = lambda: False
-    monkeypatch.setattr(camps, 'enemy_bars', lambda image: [1])
+    monkeypatch.setattr(camps, 'enemy_bars', lambda image: [1] * (seen == 'bar'))
+    monkeypatch.setattr(camps, 'kibo_level_plates', lambda image: [1] * (seen == 'level'))
     monkeypatch.setattr(camps, '_close_plate', lambda image: False)
     monkeypatch.setattr(camps, '_purification_guard', lambda ui, *a: SKIP if ui.field_kibo_plates() else None)
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', lambda image: '0')
     monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', lambda image: '3')
     with challenge_gate(ui, spec):
-        assert camps._observe(ui, 3) == ('combat', 0)
+        assert camps._observe(ui, 3) == ({'bar': ('combat', 0), 'level': ('quiet', 0)}.get(seen, (SKIP, None)))
     # Without the objective the same plate still keeps the guard.
     ui.appear = lambda button, **kw: False
     with challenge_gate(ui, spec):

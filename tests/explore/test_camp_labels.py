@@ -8,8 +8,8 @@ import module.base.lang as lang
 from tasks.explore.minigames import camp_labels as labels
 from tasks.explore.minigames import camp_roster as roster
 from tasks.explore.minigames.camp_labels import (
-    CONFIRMED, DUPLICATE, EMPTY, PENDING, UNKNOWN, CampLabels, Label, name_of, roster_names, species_names,
-    unlabelled_plates)
+    CONFIRMED, DUPLICATE, EMPTY, PENDING, UNKNOWN, CampLabels, Label, guard_of, name_of, roster_names,
+    species_names, unlabelled_plates)
 from tasks.explore.minigames.camp_defeat import LOOK_STEP
 from tasks.map.resource.const import CAMERA_FOCAL
 from tasks.kibo.plate import KiboPlate
@@ -186,6 +186,21 @@ def test_jp_names_are_kana_and_every_kibo_camp_knows_its_own(camp, monkeypatch):
             assert name in every and name_of(name, {name: kibo}, every) == kibo
     # サンディ is one letter from リンディ too: a misread that may be either is none
     assert name_of('ソンディ', {'リンディ': 500517}, every) is None
+
+
+def test_a_jp_guard_is_known_without_the_dots_and_the_small_vowel(monkeypatch):
+    read = ('ポポテイ', 'ポポテ', 'ボポテ', 'ポボテ', '术ポテ', '水水テ', '末ポテ')
+    monkeypatch.setattr(lang, 'GAME_LANG', 'jp')
+    names, every = {'ポポティ': 500357}, species_names()
+    assert all(guard_of(text, names, every) == 500357 for text in read)
+    # Parts, prefixes and other species are not
+    assert all(guard_of(text, names, every) is None for text in ('', 'ポポ', 'ポテ', '星彩のポポティ', 'ララティ'))
+    # Nor one that may be two species
+    assert guard_of('ポポテ', names, {**every, 'ボポテ': 1}) is None
+    # Every other species stays what it is
+    assert all(guard_of(name, every, every) == kibo for name, kibo in every.items())
+    monkeypatch.setattr(lang, 'GAME_LANG', 'cn')
+    assert guard_of('ポポテ', names, every) is None
 
 
 def test_every_plate_icon_needs_a_tag_left_of_it():

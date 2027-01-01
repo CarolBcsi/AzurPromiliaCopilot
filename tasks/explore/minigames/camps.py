@@ -16,6 +16,7 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_REFUSED
 from tasks.explore.minigames.goal_line import behind_goal
+from tasks.kibo.plate import kibo_level_plates
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -212,10 +213,13 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
                 blocked = True
                 continue
             if (guard == SKIP and gate is not None and not ui.appear(POPUP_CONFIRM)
-                    and (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image))):
+                    and (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)
+                         or kibo_level_plates(ui.device.image) and wave_hud(ui, waves) is not None)):
                 # PL20128 06:24:57: 0/3 with Lv.61 凶兽 fighting around, a 0.70 icon match left mid-wave. Once the
                 # objective is confirmed, plates of the wave's own enemies are no wild kibo (challenge_plates.py).
                 # Quiet glints of the landing (PL20126, PL20128 openings) keep their own checks above.
+                # JP PL20128 01-01 12:37:58: 0/3 shown, the bar of the only 凶兽 in view where the buttons are: its
+                # Lv.61 beside the objective is proof as well, one look pauses, two confirm.
                 if not gate.confirmed:
                     gate.hud(wave_hud(ui, waves) is not None)
                 verdict = gate.verdict(ui)

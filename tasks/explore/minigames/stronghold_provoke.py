@@ -185,10 +185,10 @@ def group_tag(image, gate):
     Returns:
         tuple | None: (x, y, height) of the largest tag naming a species of the challenge's groups, None if none
     """
-    from tasks.explore.minigames.camp_labels import name_of, read_labels
+    from tasks.explore.minigames.camp_labels import guard_of, read_labels
 
     tags = [label for label in read_labels(image)
-            if label.level is not None and label.name and name_of(label.name, gate.names, gate.every) is not None]
+            if label.level is not None and label.name and guard_of(label.name, gate.names, gate.every) is not None]
     if not tags:
         return None
     label = max(tags, key=lambda t: t.h)

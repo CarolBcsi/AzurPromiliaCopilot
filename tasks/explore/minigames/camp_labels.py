@@ -4,6 +4,7 @@ PL10311, 13 saved screenshots: the card icon of a name plate was found on 6, the
 name under it on 12. Nothing here moves, taps, attacks or throws; tasks/explore/minigames/camp_catch.py acts on it.
 """
 import re
+import unicodedata
 from dataclasses import dataclass
 
 import numpy as np
@@ -55,6 +56,10 @@ _LEVEL = re.compile(r'[Ll][Vv]\.?\s*(\d{1,2})\W{0,2}')
 _LEVEL_LIKE = re.compile(r'[Ll][Vv]')
 # A letter of a name: hanzi, on JP kanji and kana
 _LETTER = {'cn': re.compile(r'[一-鿿]'), 'jp': re.compile(r'[一-鿿ぁ-ゖァ-ヺ]')}
+
+# The small vowels at the end of a JP name, and what its letters are taken for
+JP_SMALL = 'ァィゥェォ'
+JP_LOOKS = str.maketrans('ァィゥェォャュョッ水术木末', 'アイウエオヤユヨツホホホホ')
 
 
 class FieldOcr(Ocr):
@@ -205,6 +210,26 @@ def name_of(text, names, every):
     return None
 
 
+def _plain(text):
+    """A JP name as it is read on the move: without the dots of ポ and ボ, ィ as イ, and 水 or 术 for a ホ"""
+    text = unicodedata.normalize('NFD', text.translate(JP_LOOKS))
+    return text.replace('\u3099', '').replace('\u309a', '')
+
+
+def guard_of(text, names, every):
+    """
+    name_of() for the guards of a camp. On JP the dots of a far plate and a small ィ at the end are lost on two pictures
+    of three: ポポティ came as ポポテ, ボポテ, 术ポテ and 水水テ (PL20313, 01-01 12:44). Such a name counts if no other
+    species is left with the same letters.
+    """
+    kibo = name_of(text, names, every)
+    if kibo is not None or game_lang() != 'jp' or len(text) < 3:
+        return kibo
+    text = _plain(text)
+    close = [name for name in every if text == _plain(name) or name[-1] in JP_SMALL and text == _plain(name[:-1])]
+    return names.get(close[0]) if len(close) == 1 else None
+
+
 def roster_names(roster):
     """{name: species id} of a camp guarded by wild kibo as the client writes them, {} for any other camp."""
     if roster is None or not roster.catchable:
@@ -260,7 +285,7 @@ class CampLabels:
         tags = tuple((label.x, label.y, label.h) for label in labels)
         guards = []
         for label in labels:
-            kibo = name_of(label.name, self.names, self.every)
+            kibo = guard_of(label.name, self.names, self.every)
             if kibo is not None and label.level is not None:
                 guards.append((kibo, label.level, label.x, label.y, label.h))
             elif label.name and label.h >= NEAR_TAG:

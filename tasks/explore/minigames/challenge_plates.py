@@ -23,7 +23,7 @@ from contextlib import contextmanager
 
 from alasio.logger import logger
 
-from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, plate_part, read_labels, species_names
+from tasks.explore.minigames.camp_labels import NEAR_TAG, guard_of, plate_part, read_labels, species_names
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.plate import plate_over, plate_scale
 from tasks.kibo.shiny import plate_reading, plate_word
@@ -125,11 +125,11 @@ class PlateGate:
 
     def resolves(self, name):
         """
-        If a name read under a tag is one of the group's species: whole, with one character misread (name_of), or cut
+        If a name read under a tag is one of the group's species: whole, with one character misread (guard_of), or cut
         short. PL11020 12-15 16:37:22: the group's own 火花雀 under a 17 px Lv.12 read as 火花, three pauses and the
         visit was left. A part of at least two characters counts only when it is part of no other species' name.
         """
-        if name_of(name, self.names, self.every) is not None:
+        if guard_of(name, self.names, self.every) is not None:
             return True
         if len(name) < 2:
             return False
