@@ -77,7 +77,7 @@ GUIDE_CARD_CHECK = Asset(
             # source='~l4_03_card_last.webp'
         ),
         Template(
-            lang='jp', area=(443, 673, 841, 690), search=(431, 661, 853, 702), color=(114, 109, 100)
+            lang='jp', area=(443, 673, 841, 690), search=(431, 661, 853, 702), color=(114, 109, 100), similarity=0.7
             # source='~jp_guide_card_last.webp'
         ),
         Template(

@@ -8,7 +8,7 @@ from alasio.testing.screenshot import image
 
 from assets.combat.objective.asset import OBJECTIVE_CHECK
 from tasks.combat.marker_walk import dungeon_marker
-from tasks.combat.objective import match_objective, objective_action, read_objective
+from tasks.combat.objective import match_objective, match_objective_near, objective_action, read_objective
 from tasks.training.training import Training
 from tests.combat.test_combat_manual import fighter
 
@@ -153,10 +153,39 @@ class TestObjectiveWords:
         finally:
             set_game_lang('cn')
 
+    def test_jp_line_with_a_misread_character(self, monkeypatch):
+        # 值 for 値 (live 01-01): without the row チャージ攻撃 was taken for 蓄力, it is 重击 here
+        from module.base.lang import set_game_lang
+        from tasks.combat import objective as module
+        line = ''
+        monkeypatch.setattr(module.OCR_OBJECTIVE, 'ocr_single_line', lambda image: line)
+        monkeypatch.setattr(module.OCR_OBJECTIVE_NEXT, 'ocr_single_line', lambda image: '')
+        set_game_lang('jp')
+        try:
+            line = '「縁結び」を獲得するまで、チャージ攻撃で「縁結び值」を貯める0/1'
+            objective = read_objective(None)
+            assert (objective.keyword.key, objective.done, objective.total) == ('dungeon_show_50', 0, 1)
+            assert objective_action(objective.words).move == 'heavy'
+            # Another digit is another step, and a line of other words no row
+            assert match_objective_near('通常攻撃の8段目を発動する') is None
+            assert match_objective_near('「縁結び」を獲得するまで、スキル攻撃で「縁結び値」を貯める') is None
+        finally:
+            set_game_lang('cn')
+
     def test_jp_line_by_its_words(self):
         # 転送ポイントを使って先へ進む of the JP client (live 12-19, read with ボ / で for ポ / て at times)
         for text in ('転送ポイントを使って先へ進む', '転送ボイントを使って先へ進む', '転送ポイントを使で先へ進む'):
             assert objective_action(text).move == 'walk', text
+
+    def test_whole_chain_of_held_attacks(self):
+        # 长按攻击键 in the line is how the chain is made: 31 heavy attacks in its place never counted (live 01-01)
+        action = objective_action('「与君结缘」效果期间，连按或长按攻击键，施放完整的普攻连段 0/2次')
+        assert (action.move, action.refill) == ('chain', True)
+        assert objective_action('施放2套完整的普攻连段 0/2').move == 'chain'
+
+    def test_special_heavy_after_the_skill(self):
+        action = objective_action('普攻最后一段、星鸣技、星决技后，长按攻击键，施放特殊重击 0/3次')
+        assert (action.move, action.arg, action.skill_turns) == ('heavy', 5, True)
 
     def test_two_moves_in_one_step(self):
         action = objective_action('施放派生重击后，施放强化星鸣技 0/1')

@@ -33,7 +33,7 @@ from tasks.combat.technique import REACT_WINDOW, CombatTechnique
 from tasks.combat.wind_up import RING_SCORE, RING_SCORE_LESSON
 
 # The first goal line under 挑战目标 (live 12-17: y 114-129, up to x ~600 for the longest texts)
-OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
+OCR_OBJECTIVE = Ocr((24, 108, 720, 134), name='OCR_OBJECTIVE')
 # A look reads the line at most this often after a move, the steps last seconds
 OBJECTIVE_READ_EVERY = 1.0
 # ... and this often on a walk or in a step without a move: a read takes 0.5-2 s on a slow host, all of them took 53 %
@@ -66,6 +66,8 @@ PROGRESS_SPOILT = re.compile(r'(\d[\d\s/／]*)\W*$')
 STEP_NOISE = 4
 # Two readings this much alike are one step, if one of them is no row of the table
 STEP_ALIKE = 0.8
+# Characters of a line that may be read as others
+STEP_MISREAD = 2
 # Digits that tell two steps apart (第1波 / 第2波, 普攻第二段 / 普攻第三段)
 STEP_DIGITS = frozenset('0123456789一二三四五六七八九十')
 # A character of the words of a line, what an enemy's label (Lv.20) has none of
@@ -109,7 +111,7 @@ class GoalLines(Ocr):
 
 
 # All goals of a step, a line every ~23 px: 红宝石's refill 1/1 has 施放整套强化普攻连段 0/1 below it (live 12-25)
-OCR_OBJECTIVE_ALL = GoalLines((24, 108, 640, 215), name='OCR_OBJECTIVE_ALL')
+OCR_OBJECTIVE_ALL = GoalLines((24, 108, 720, 215), name='OCR_OBJECTIVE_ALL')
 # Seconds between two tries of a move that the game may not take at once (a switch has a cooldown, 切换角色冷却中)
 MOVE_EVERY = {
     'switch': 3.5,
@@ -219,6 +221,10 @@ class ObjectiveAction:
     ultimate_after: bool = False
     # chain: from the second try on a heavy attack and the skill first, they fill 红宝石's rounds
     refill: bool = False
+    # Heavy attacks of a refill
+    refill_heavies: int = 1
+    # heavy: every second try comes after the skill in place of the attacks (普攻最后一段、星鸣技、星决技后，长按攻击键)
+    skill_turns: bool = False
     # chain: ms between taps, 0 for the move's own (a follow-up in its timing: 看准时机点按攻击键)
     gap: int = 0
 
@@ -284,6 +290,34 @@ def match_objective_cut(words):
     return best[0]
 
 
+def match_objective_near(words):
+    """
+    A line with a character or two read as another one (「縁結び值」 for 「縁結び値」): without its row a JP line has no
+    CN words, and the lesson was given another move than it asks for.
+
+    Args:
+        words (str): The line without its counter
+
+    Returns:
+        DungeonObjective | None: The one row that differs in STEP_MISREAD characters at most, none of them a digit
+    """
+    flat = normalize(words)
+    if len(flat) < STEP_CHARS:
+        return None
+    best = []
+    for keyword in DungeonObjective.instances.values():
+        row = row_words(keyword)
+        if len(row) != len(flat):
+            continue
+        wrong = [pair for pair in zip(row, flat) if pair[0] != pair[1]]
+        if len(wrong) <= STEP_MISREAD and not any(STEP_DIGITS.intersection(pair) for pair in wrong):
+            best.append((len(wrong), row, keyword))
+    best.sort(key=lambda found: found[0])
+    if not best or len({row for count, row, _ in best if count == best[0][0]}) != 1:
+        return None
+    return best[0][2]
+
+
 def split_count(text):
     """
     Returns:
@@ -337,7 +371,7 @@ def read_objective(image):
     # Without a / the counter is no counter for the pattern of a row
     keyword = match_objective(text) or match_objective(f'{bare} 0/1')
     if keyword is None:
-        keyword = match_objective_cut(bare)
+        keyword = match_objective_cut(bare) or match_objective_near(bare)
         if keyword is not None:
             bare = FIELDS.sub('', keyword.text(game_lang())).strip()
     progress = PROGRESS.search(count)
@@ -467,10 +501,17 @@ def objective_action(text):
     if has_word(text, '投枪'):
         # 已获得「勇毅」效果时，长按攻击键触发1次投枪攻击 (夏儿): a long hold
         return ObjectiveAction('heavy', 0, hold=HOLD_THROW)
+    if has_word(text, '完整的普攻连段') and has_word(text, '长按'):
+        # 「与君结缘」效果期间，连按或长按攻击键，施放完整的普攻连段 (涂山小玉): no heavy attack, 31 of them never
+        # counted (live 01-01). The effect ends after a while: three heavy attacks bring it back, one before each
+        # chain did not in three minutes
+        return ObjectiveAction('chain', hold=CHAIN_FULL, refill=True, refill_heavies=3)
     if has_word(text, '重击') or text.endswith('长按') or has_word(text, '长按攻击键'):
         # A line wrapped after 长按 (普攻最后一段、星鸣技、星决技后，长按 / 攻击键，施放特殊重击, live 12-18)
         skill_after = bool(re.search(r'重击后[，,]施放[^，,]*星鸣技', text))  # cn-only: Objective.words
-        return ObjectiveAction('heavy', _after(text), skill_first=skill_first, skill_after=skill_after)
+        skill_turns = bool(re.search(r'普攻最后一段、星鸣技', text))  # cn-only: Objective.words
+        return ObjectiveAction(
+            'heavy', _after(text), skill_first=skill_first, skill_after=skill_after, skill_turns=skill_turns)
     if has_word(text, '追击'):
         # 施放追击第一段后，继续看准时机点按攻击键 (法兰塔): taps in the follow-up's own timing
         return ObjectiveAction('chain', hold=FOLLOWUP_TAPS, gap=FOLLOWUP_GAP, skill_first=has_word(text, '星鸣技'))
@@ -849,11 +890,16 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return ''
         if after:
             after = max(after + AFTER_VARY[self._objective_tries % len(AFTER_VARY)], 1)
+        skill_first = action.skill_first
+        if action.skill_turns and self._objective_tries % 2 == 0:
+            # 涂山小玉's was never counted after her attacks in three minutes (JP 01-01), a lag moves the last of them
+            skill_first, after = True, 0
         if action.refill and self._objective_tries:
-            self.tech_heavy()
+            for _ in range(action.refill_heavies):
+                self.tech_heavy()
             self.tech_skill()
         self._objective_tries += 1
-        if action.skill_first:
+        if skill_first:
             self.tech_skill()
         if move == 'switch':
             self.tech_switch()

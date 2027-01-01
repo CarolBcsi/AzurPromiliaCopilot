@@ -93,6 +93,9 @@ class TestDuelJP:
         # 天候 card of the 星脈共鳴 lesson on its last page: 閉じる
         from assets.base.popup.asset import GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE
         assert jp_only(main, GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE)
+        # The hint 左右の矢印で... is grey and hardly there over a pale scene (live 01-01), 閉じる is
+        main.device.image[665:700, 430:850] = 150
+        assert not main.appear(GUIDE_CARD_CHECK)
         assert main.handle_guide_card()
 
     @image('kiboduel/jp_lesson_tab_two.webp')

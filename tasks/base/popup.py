@@ -431,9 +431,11 @@ class PopupHandler(ModuleBase):
         Returns:
             bool: If clicked
         """
-        if not self.appear(GUIDE_CARD_CHECK):
+        # The hint is grey on the blurred scene: on a pale one it is hardly there (0.76, JP 01-01, the lesson hung)
+        last = self.appear(GUIDE_CARD_CLOSE)
+        if not last and not self.appear(GUIDE_CARD_CHECK):
             return False
-        if self.appear(GUIDE_CARD_CLOSE):
+        if last:
             if not self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
                 # It fades: no tap on the arrow, that would land on what is under it
                 return False
