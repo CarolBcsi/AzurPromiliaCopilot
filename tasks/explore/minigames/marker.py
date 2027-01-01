@@ -21,8 +21,10 @@ DISC = [14, 14, 15, 15, 15, 16, 19, 19], [12, 13, 12, 13, 14, 13, 14, 15]
 LEG = [14, 14, 14, 14, 15, 15, 15, 16, 16, 16], [10, 11, 12, 13, 11, 12, 13, 11, 12, 13]
 # Pictures of the way to a challenge with the tick on its tent that make it a finished one
 TICKS_ON_WAY = 2
-# Of one she only comes past, and how far a tent shows, m
+# Of one she only comes past, and of them two at places so far apart, m: the pictures of one place have the same ground
+# behind the tent and are wrong together. And how far a tent shows
 TICKS_PASSED = 3
+PASSED_APART = 3.
 PASSED_METRES = 42.
 # How much brighter the tent is than the ground in its gaps: 27 at least in 99 % of 1393 looks on every kind of ground
 CLEAR = 25.
@@ -205,7 +207,7 @@ class TentsPassed:
         self.plane = plane
         self.specs = [spec for spec in minigame_specs(plane) if not _neighbours(spec)[1]]
         self.places = np.array([spec.pos[:2] for spec in self.specs], dtype=float).reshape(-1, 2)
-        # {playable id: [pictures with a tick, without one]}
+        # {playable id: [pictures with a tick, without one, places with a tick]}
         self.seen = {}
         # Of the stop she is at or on the way to
         self.visited = None
@@ -222,8 +224,12 @@ class TentsPassed:
         self.image = image
         for i in np.flatnonzero(np.hypot(*(self.places - fix.position[:2]).T) <= PASSED_METRES):
             value = completed_marker(image, fix, self.specs[i], scored=True)
-            if value is not None:
-                self.seen.setdefault(self.specs[i].id, [0, 0])[not value] += 1
+            if value is None:
+                continue
+            seen = self.seen.setdefault(self.specs[i].id, [0, 0, []])
+            seen[not value] += 1
+            if value and all(math.dist(place, fix.position[:2]) >= PASSED_APART for place in seen[2]):
+                seen[2].append(tuple(fix.position[:2]))
 
     def forget(self, playable_id):
         """A round changes what its tent shows"""
@@ -232,10 +238,13 @@ class TentsPassed:
     def finished(self):
         """
         Returns:
-            list[MinigameSpec]: The challenges whose tent had the tick on every picture that was clear
+            list[MinigameSpec]: The challenges whose tent had the tick on every picture that was clear, from two places
         """
-        return [spec for spec in self.specs
-                if self.seen.get(spec.id, [0, 0])[0] >= TICKS_PASSED and not self.seen[spec.id][1]]
+        return [spec for spec in self.specs if spec.id in self.seen and self._is_finished(*self.seen[spec.id])]
+
+    @staticmethod
+    def _is_finished(ticked, unticked, places):
+        return ticked >= TICKS_PASSED and not unticked and len(places) >= 2
 
 
 def tents_settle(ui, record):

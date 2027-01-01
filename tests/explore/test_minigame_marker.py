@@ -183,6 +183,15 @@ def _stop(playable_id):
     return SimpleNamespace(target=minigame_spec(playable_id).to_route_target(), kind='minigame')
 
 
+def _past(metres, checked=True):
+    """The tent of 10179 from so many metres further on"""
+    from tasks.map.resource.resource import load_map
+
+    world, (x, z) = load_map(100000).world_to_image, _fix().position
+    (u, v), (pu, pv) = world(x, z), world(x + metres, z)
+    return _image(checked, (round(129 + u - pu), round(91 + v - pv))), _fix((x + metres, z))
+
+
 def test_a_finished_challenge_she_comes_past_is_done_without_a_visit():
     record = _record()
     ui, past = SimpleNamespace(minimap=SimpleNamespace()), _stop(10179).target
@@ -194,7 +203,12 @@ def test_a_finished_challenge_she_comes_past_is_done_without_a_visit():
     ui.minimap.passing(frame, _fix())
     marker.tents_settle(ui, record)
     assert record.available(past)
-    ui.minimap.passing(_image(), _fix())
+    for metres in 0., 0., 2., 2.5:
+        # However many pictures, one standing place is one look
+        ui.minimap.passing(*_past(metres))
+    marker.tents_settle(ui, record)
+    assert record.available(past)
+    ui.minimap.passing(*_past(4.))
     marker.tents_settle(ui, record)
     assert record.entries[past.key]['status'] == 'done' and not record.available(past)
 
@@ -203,8 +217,8 @@ def test_one_look_without_the_tick_keeps_a_challenge_open():
     record = _record()
     ui = SimpleNamespace(minimap=SimpleNamespace())
     marker.tents_passed(ui, _stop(10145), record, 100000)
-    for checked in (True, True, False, True, True):
-        ui.minimap.passing(_image(checked), _fix())
+    for metres, checked in enumerate((True, True, False, True, True, True, True)):
+        ui.minimap.passing(*_past(metres, checked))
     marker.tents_settle(ui, record)
     assert record.available(_stop(10179).target)
 
@@ -219,8 +233,8 @@ def test_the_tent_of_a_lost_round_counts_from_the_way_back_on():
     record.failed(own.target, reached=True, tried=True)
     marker.tents_passed(ui, _stop(10145), record, 100000)
     assert record.entries[own.target.key]['status'] != 'done'
-    for _ in range(3):
-        ui.minimap.passing(_image(), _fix())
+    for metres in 0., 2., 4.:
+        ui.minimap.passing(*_past(metres))
     marker.tents_passed(ui, _stop(10148), record, 100000)
     assert record.entries[own.target.key]['status'] == 'done'
 
