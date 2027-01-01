@@ -1,4 +1,4 @@
-"""Open ground at PL20237 and a short facing correction at PL20239's second fire."""
+"""Open ground at PL20237 and a short facing correction at a fire she stands at with her back to it."""
 import math
 from dataclasses import replace
 
@@ -81,15 +81,21 @@ def fire_route_target(ui, target):
     return replace(target, position=pad, height=height)
 
 
-def face_second_fire(ui, spec, node):
+# {challenge: (the fire, number of bowls)}. PL20239: a flank manoeuvre moved past the neighbouring pillar. PL10270
+# (01-01 13:55): .9 m from the fire for 4 s without a row, and the flank led into a wild kibo
+BACK_TO = {20239: (1, 5), 10270: (5, 7)}
+
+
+def face_fire(ui, spec, node):
     """Make one short turn only. The runner must independently confirm the interaction twice."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (spec.id != 20239 or spec.type != 9 or spec.plane != 101000
-            or node.idx != 1 or node.spawner != 6021522 or not ui._has_nav_context()):
+    fire, count = BACK_TO.get(spec.id, (None, 0))
+    if (spec.type != 9 or spec.plane not in (100000, 101000)
+            or node.idx != fire or node.spawner != 6021522 or not ui._has_nav_context()):
         return None
     bowls = spec.objects_by_tag('sz')
-    if len(bowls) != 5 or node not in bowls or ui.minimap.position is None:
+    if len(bowls) != count or node not in bowls or ui.minimap.position is None:
         return None
     target = spec.object_world_pos(node)
     if math.dist(ui.minimap.position, target[:2]) > 1.6:
@@ -140,7 +146,7 @@ def face_second_fire(ui, spec, node):
         if OCR_MG_INTERACT.detect_and_ocr(image):
             return FAILED
         if stable:
-            logger.info(f'T09 pl=20239: face the second fire at {direction:.0f}° from {here}')
+            logger.info(f'T09 pl={spec.id}: face fire {node.idx} at {direction:.0f}° from {here}')
             walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 110)
             ui._mg_settle(.55)
             turned = True

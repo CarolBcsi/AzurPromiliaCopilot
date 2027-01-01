@@ -204,7 +204,7 @@ def test_20239_only_two_stationary_empty_reads_can_trigger_one_turn(second, monk
         ui.nav_height_here = lambda _: 260.
     elif bad == 'gate':
         ui.nav_flight_clear_of_gates = lambda *a: False
-    status = fire_facing.face_second_fire(ui, spec, node)
+    status = fire_facing.face_fire(ui, spec, node)
     if bad in ('other', 'wrong_fire', 'far', 'facing'):
         assert status is None
     elif bad in ('special', 'wild', 'wild_after', 'close'):

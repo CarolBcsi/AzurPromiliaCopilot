@@ -2462,10 +2462,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     if not turned or not investigate(pos, True, verify_third=True):
                         return FAILED
                     investigated = True
-            if not investigated and spec.id == 20239 and node.idx == 1 and not child and i > 0:
-                from tasks.explore.minigames.fire_facing import face_second_fire
+            if not investigated and not child and i > 0:
+                from tasks.explore.minigames.fire_facing import face_fire
 
-                facing = face_second_fire(self, spec, node)
+                facing = face_fire(self, spec, node)
                 if facing in (FAILED, SKIP):
                     return facing
                 if facing == 'turned':
