@@ -720,6 +720,11 @@ class TileWalk:
                     self._expected = completed, self.total
             self._following = path[index] if 1 < index < len(path) and path.count(tile) == 1 else None
             if not self._step(tile, previous):
+                # PL20205 on JP 01-01 12:50:22: the last tile was lit, the goal went and the chest came, she was carried
+                # 1.3 m past it. The chest has to be there and to open all the same.
+                if index == len(path) and ui.is_in_main() and self._progress([*visited, tile], path, True):
+                    logger.info(f'T08 pl={self.spec.id}: the goal is gone after the last tile')
+                    return True
                 logger.warning(f'T08 pl={self.spec.id}: stopped at step {index}/{len(path)}')
                 return False
             previous = self.portals.get(tile, tile)

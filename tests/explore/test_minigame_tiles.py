@@ -615,6 +615,29 @@ def test_counter_ignores_lag_and_does_not_confuse_ocr_failure_with_a_hidden_hud(
     assert not walk._progress(path, path, True)
 
 
+@pytest.mark.parametrize('number, hud, done', [(12, False, True), (12, True, False), (11, False, False)])
+def test_20205_a_slide_past_the_last_tile_counts_once_the_goal_is_gone(number, hud, done):
+    walk, path = _board(20205)
+    assert len(path) == 12
+    walk.ui.minimap.position = path[0][:2]
+    walk.ui._mg_move_to = lambda *args, **kw: True
+    walk._count = lambda: None
+    steps = []
+    walk._step = lambda *args: steps.append(args) or len(steps) != number
+    progress = walk._progress
+
+    def count():
+        walk._hud = hud
+        return None
+
+    def check(visited, path, final):
+        walk._count = count
+        return progress(visited, path, final) if len(steps) == number else True
+
+    walk._progress = check
+    assert walk._walk(path) is done
+
+
 def test_10172_restarts_a_confirmed_dirty_start_only_once():
     walk, path = _board(10172)
     walk._walk = Mock(return_value=False)
