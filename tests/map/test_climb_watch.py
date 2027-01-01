@@ -1,0 +1,142 @@
+"""A climb in the air, watched by its pictures."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import tasks.map.control.control as control
+from tasks.map.control.climb_watch import (
+    BUTTON_INSIDE, BUTTON_OUTSIDE, ClimbWatch, is_fly_up_lit, is_picture_fresh, is_scene_resting)
+from tests.map.test_flight_nav import _DummyNav
+
+TILES = np.random.default_rng(7).integers(60, 190, (72, 128), np.uint8).repeat(10, 0).repeat(10, 1)
+
+
+def _scenery(seed=1, shade=0, lit=True):
+    """A scene with texture, the mount in the middle another one each time"""
+    image = np.roll(TILES, shade, 0).copy()
+    image[:, 440:840] = np.random.default_rng(seed).integers(0, 255, (720, 400), np.uint8)
+    image = np.dstack([image] * 3)
+    button = np.array([12, 33, 48] if lit else [4, 4, 4])
+    image[BUTTON_INSIDE] = (image[BUTTON_OUTSIDE] * .62 + button).astype(np.uint8)
+    return image
+
+
+@pytest.mark.parametrize('ground', [(0, 0, 0), (150, 190, 235), (70, 130, 60), (210, 120, 70), (255, 255, 255)])
+def test_the_button_is_read_on_every_ground(ground):
+    """Night, sky, grass, red roofs, snow: what shines through is taken off"""
+    for colour, lit in ((12, 33, 48), True), ((4, 4, 4), False), ((8, 18, 29), None):
+        image = np.full((720, 1280, 3), ground, np.uint8)
+        image[BUTTON_INSIDE] = np.minimum(np.array(ground) * .62 + colour, 255).astype(np.uint8)
+        assert is_fly_up_lit(image) is lit
+
+
+def test_scene_rests_only_while_nothing_but_the_mount_moves():
+    assert is_scene_resting(_scenery(1), _scenery(2)) and is_picture_fresh(_scenery(1), _scenery(2))
+    assert not is_picture_fresh(_scenery(1), _scenery(1))
+    # A few pixels up are a climb
+    assert not is_scene_resting(_scenery(1), _scenery(2, shade=4))
+    # Nothing to tell it by
+    sky = np.full((720, 1280, 3), 180, np.uint8)
+    assert not is_scene_resting(sky, sky.copy())
+
+
+def _looks(watch, pictures, late=0., step=.5, now=100.):
+    told = []
+    for picture in pictures:
+        now += step
+        told.append(watch.look(picture, now, late))
+    return told
+
+
+def test_a_picture_that_stands_still_is_no_rock():
+    """JP 01-01 15:48:36: the same picture for 5.5 s, the game stood still with it. Those seconds are climbed after."""
+    frame = _scenery(1)
+    watch = ClimbWatch(frame, 100.)
+    assert not any(_looks(watch, [frame.copy() for _ in range(11)])) and watch.lost == pytest.approx(5.5)
+    # On the cloud only the stream stands still, she climbs on. Seconds too late it tells nothing
+    for late in 1., 9.:
+        watch = ClimbWatch(frame, 100.)
+        assert not any(_looks(watch, [frame.copy() for _ in range(11)], late)) and not watch.lost
+
+
+def test_a_dark_button_is_pressed_again_and_no_rock():
+    watch = ClimbWatch(_scenery(0, lit=False), 100.)
+    told = _looks(watch, [_scenery(k, lit=False) for k in range(1, 9)])
+    assert told == ['', 'dark'] * 4 and watch.lost == pytest.approx(4.)
+    # Pictures from before the press do not press it again
+    watch = ClimbWatch(_scenery(0, lit=False), 100.)
+    assert not any(_looks(watch, [_scenery(k, lit=False) for k in range(1, 5)], late=2.))
+
+
+def test_something_above_holds_her():
+    watch = ClimbWatch(_scenery(0), 100.)
+    # A picture that came twice in between tells nothing for or against it
+    pictures = [_scenery(k) for k in (1, 2, 2, 3, 4)]
+    assert _looks(watch, pictures) == ['', '', '', '', 'held']
+    watch = ClimbWatch(_scenery(0), 100., aside=False)
+    assert not any(_looks(watch, pictures))
+
+
+class _Sky:
+    """A game: she rises with the button lit, unless a rock is above her"""
+
+    def __init__(self, monkeypatch, rocks=0, missed=0, stalls=(0, 0), moves=10.):
+        self.now, self.rocks, self.missed, self.stalls, self.moves = 100., rocks, missed, stalls, moves
+        self.height = self.x = 0.
+        self.pressed = self.presses = 0
+        self.asides, self.cameras = [], []
+        self.nav = nav = _DummyNav()
+        nav._flying, nav.nav_fly_has_stamina, nav.map_camera = True, False, None
+        nav.device.screenshot = self.screenshot
+        nav.minimap = SimpleNamespace(
+            plane=None, position=(0., 0.), result=SimpleNamespace(camera=None),
+            update=lambda *args, **kwargs: SimpleNamespace(position=(self.x, 0.)))
+        nav.joystick = SimpleNamespace(
+            camera=77., fly_up_hold=self.press, fly_vertical_release=self.lift, hold=self.hold)
+        monkeypatch.setattr(control.time, 'time', lambda: self.now)
+        self.screenshot()
+
+    def press(self, on):
+        self.presses += 1
+        self.pressed = self.presses > self.missed
+
+    def lift(self):
+        self.pressed = False
+
+    def hold(self, side, seconds, run=False):
+        self.now += seconds
+        self.asides.append(side)
+        self.cameras.append(self.nav.joystick.camera)
+        self.x += self.moves
+        self.nav.minimap.position = (self.x - self.moves, 0.)
+
+    def screenshot(self):
+        self.now += .25
+        if self.stalls[0] <= self.now - 100. < self.stalls[1]:
+            self.nav.device.image = self.nav.device.image.copy()
+            return
+        if self.pressed and len(self.asides) >= self.rocks:
+            self.height += 1.
+        self.nav.device.image = _scenery(round(self.now * 4), int(self.height) * 3, lit=self.pressed)
+
+
+@pytest.mark.parametrize('game, asides', [
+    ({}, []), ({'stalls': (2., 7.5)}, []), ({'missed': 3}, []), ({'rocks': 1}, [180.]), ({'rocks': 2}, [180., 90.])])
+def test_a_long_climb_is_climbed_whatever_comes_between(monkeypatch, game, asides):
+    """17.8 s at four pictures a second"""
+    sky = _Sky(monkeypatch, **game)
+    sky.nav._fly_climb_free(17.8)
+    assert sky.asides == asides and 62 <= sky.height <= 80
+    # The sides are of the view: nothing knew the camera here, and the stick had one of before
+    assert set(sky.cameras) <= {0.}
+
+
+def test_a_rock_on_all_sides_ends_the_steps_not_the_climb(monkeypatch):
+    sky = _Sky(monkeypatch, rocks=9)
+    sky.nav._fly_climb_free(17.8)
+    assert sky.asides == [180., 90., 270.] and 24. <= sky.now - 100. <= 32.
+    # A side that does not move her is followed by the next at once
+    sky = _Sky(monkeypatch, rocks=9, moves=0.)
+    sky.nav._fly_climb_free(17.8)
+    assert sky.asides == [180., 90., 270.] and sky.now - 100. <= 26.
