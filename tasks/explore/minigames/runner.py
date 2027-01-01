@@ -2986,13 +2986,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return super().field_must_leave(groups or (() if boss is not None else self._mg_groups), boss)
 
     def route_leaves_out(self, stop):
-        """A kind that began to rest on this route, after its last failure"""
-        from tasks.explore.minigames import chests_left
+        """A kind that began to rest on this route, after its last failure, or guards the squad is no match for"""
+        from tasks.explore.minigames import chests_left, stronghold
 
-        if stop.kind != 'minigame' or not getattr(self, 'mg_rest_enabled', True):
+        if stop.kind != 'minigame':
             return False
         spec = minigame_spec(stop.target.ref)
-        if spec is None or not self.mg_stats().resting(spec.type, time.time()) or chests_left.due(self, spec):
+        if spec is not None and not chests_left.due(self, spec) and stronghold.leaves_out(self, spec):
+            return True
+        if (not getattr(self, 'mg_rest_enabled', True) or spec is None
+                or not self.mg_stats().resting(spec.type, time.time()) or chests_left.due(self, spec)):
             return False
         logger.info(f'Stop {stop}: type T{spec.type:02d} rests until the next server day, left out')
         return True

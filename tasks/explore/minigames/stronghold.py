@@ -1017,14 +1017,41 @@ def _team_short(ui, spec):
     """
     from tasks.combat.squad_record import squad_levels
 
-    guard = GUARD_LEVELS[spec.id]
+    guard = GUARD_LEVELS.get(spec.id)
+    if guard is None:
+        return ''
     levels = squad_levels(ui.config)
     if not levels:
-        return f'guards Lv.{guard}, the squad levels were not read on 角色 this week'
+        return f'guards Lv.{guard}, the squad levels could not be read on 角色'
     mean = sum(levels) / len(levels)
     if mean + SQUAD_MARGIN < guard:
         return f'guards Lv.{guard}, squad {levels} (mean {mean:.0f})'
     return ''
+
+
+def leaves_out(ui, spec):
+    """
+    Asked before the way to a stronghold, so nobody flies there to be told. Reads the levels of the squad if they are
+    not known.
+
+    Returns:
+        bool: If the squad is no match for the guards, the log says why
+
+    Pages:
+        in: page_main
+        out: page_main
+    """
+    from tasks.combat.squad_record import squad_levels_read
+
+    if spec.id not in GUARD_LEVELS:
+        return False
+    if ui.is_in_main() and not ui.is_flying() and not ui.is_field_combat():
+        squad_levels_read(ui)
+    short = _team_short(ui, spec)
+    if short:
+        logger.warning(f'小游戏 {spec.id}：守卫 Lv.{GUARD_LEVELS[spec.id]}，编队等级不够或读不到，这次不去 / '
+                       f'T29 pl={spec.id}: {short}, left out')
+    return bool(short)
 
 
 def _provoke(ui, spec, guards, deadline):
@@ -1061,11 +1088,10 @@ def _clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
-    if spec.id in GUARD_LEVELS:
-        short = _team_short(ui, spec)
-        if short:
-            logger.warning(f'T29 pl={spec.id}: {short}; skipped until the squad is stronger')
-            return SKIP
+    short = _team_short(ui, spec)
+    if short:
+        logger.warning(f'T29 pl={spec.id}: {short}; skipped until the squad is stronger')
+        return SKIP
     check_edge = spec.id in (20091, 20093, 20094)
     # PL11021's nest is on a different ledge. Restrict only the guard
     # stage, never a verified 1/1 return to the original treasure.

@@ -1141,3 +1141,76 @@ def test_pl11020_sweeps_for_the_flying_group_before_failing(monkeypatch):
     # 12-16 22:37:48: a failed first sweep is followed by the second one
     assert calls == [11020] * stronghold.SWEEPS
     ui.device.click.assert_not_called()
+
+
+class _SquadUI(SimpleNamespace):
+    _flying = False
+
+    def is_in_main(self):
+        return True
+
+    def is_flying(self):
+        return self._flying
+
+    def is_field_combat(self):
+        return False
+
+
+def _squad_page(monkeypatch, known, page):
+    """squad_levels() gives `known`, and `page` once 角色 was read. Returns the pages opened"""
+    import tasks.grow.grow as grow
+    from tasks.combat import squad_record
+
+    opened, state = [], {'levels': known}
+
+    class Grow:
+        def __init__(self, config, device):
+            pass
+
+        def character_enter(self):
+            opened.append('character')
+
+        def team_members(self, line, cards):
+            state['levels'] = page
+
+        def ui_goto_main(self):
+            opened.append('main')
+
+    monkeypatch.setattr(grow, 'Grow', Grow)
+    monkeypatch.setattr(squad_record, 'squad_levels', lambda config, now=None: state['levels'])
+    return opened
+
+
+@pytest.mark.parametrize('known, page, left_out, pages', [
+    ([71, 71, 71], None, False, []), (None, [71, 71, 71], False, ['character', 'main']),
+    ([40, 40, 40], None, True, []), (None, [40, 41, 40], True, ['character', 'main']),
+    (None, None, True, ['character', 'main']),
+])
+def test_unknown_squad_levels_are_read_once_before_the_way(monkeypatch, known, page, left_out, pages):
+    opened = _squad_page(monkeypatch, known, page)
+    ui = _SquadUI(config='apc', device=None)
+    for _ in range(2):
+        assert stronghold.leaves_out(ui, minigame_spec(20092)) is left_out
+        assert opened == pages
+
+
+def test_the_squad_page_is_not_opened_in_the_air_nor_for_other_strongholds(monkeypatch):
+    opened = _squad_page(monkeypatch, None, [71, 71, 71])
+    assert stronghold.leaves_out(_SquadUI(config='apc', device=None), minigame_spec(11010)) is False
+    assert stronghold.leaves_out(_SquadUI(config='apc', device=None, _flying=True), minigame_spec(20092)) is True
+    assert opened == []
+
+
+def test_the_way_back_to_the_world_is_taken_after_an_unreadable_squad_page(monkeypatch):
+    import tasks.grow.grow as grow
+    from tasks.combat.squad_record import squad_levels_read
+
+    opened = _squad_page(monkeypatch, None, None)
+
+    def broken(self):
+        raise RuntimeError
+
+    monkeypatch.setattr(grow.Grow, 'character_enter', broken)
+    with pytest.raises(RuntimeError):
+        squad_levels_read(_SquadUI(config='apc', device=None))
+    assert opened == ['main']
