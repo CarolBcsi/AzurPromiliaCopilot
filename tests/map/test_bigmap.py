@@ -90,15 +90,13 @@ class TestPage:
         assert main.ui_get_current_page() == page_bigmap_mark
         assert main.bigmap_title() == ''
 
-    @pytest.mark.parametrize('name, title, corner, lang', [
-        ('map/bigmap/mark', 'BIGMAP_FILTER_CHECK', (897, 42), 'cn'),
-        ('map/jp_bigmap_marker', 'BIGMAP_FILTER_CHECK.jp', (899, 42), 'jp')])
-    def test_filter(self, clock, name, title, corner, lang):
-        # 筛选 / フィルター (JP 12-30: Unknown ui page): its title put on the same panel, closed by a tap on the map
+    @pytest.mark.parametrize('name, lang', [('map/bigmap/mark', 'cn'), ('map/jp_bigmap_marker', 'jp')])
+    def test_filter(self, clock, name, lang):
+        # 筛选 / フィルター (JP 12-30: Unknown ui page): its icons put on the same panel in place of the red bin, closed by
+        # a tap on the map
         opened = image_load(os.path.join(ROOT, 'collection', f'{name}.webp')).copy()
-        word = image_load(os.path.join(ROOT, 'assets/map/bigmap', f'{title}.webp'))
-        opened[36:76, 890:1040] = word[0, 0]
-        opened[corner[1]:corner[1] + word.shape[0], corner[0]:corner[0] + word.shape[1]] = word
+        opened[36:400, 890:1270] = opened[70, 1100]
+        opened[214:306, 922:956] = image_load(os.path.join(ROOT, 'assets/map/bigmap/BIGMAP_FILTER_CHECK.webp'))
         closed = image_load(os.path.join(
             ROOT, 'collection/map', 'jp_bigmap_100000.webp' if lang == 'jp' else 'bigmap/open.webp'))
 
