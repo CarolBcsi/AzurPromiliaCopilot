@@ -617,6 +617,7 @@ scene tasks/explore/minigames/wind_chime.py
 scene tasks/explore/minigames/wind_ledge.py
 scene tasks/explore/minigames/wumi_shuffle.py*5
 scene tasks/kibo/catch.py:card_family
+scene tasks/kibo/catch.py:KiboCatchUI._card_number_first only confirms the plain reading of the count, 0 if it does not; right on 4 live columns, each in 6 sizes and brightnesses
 scene tasks/kibo/plate.py:_line_share
 scene tasks/kibo/plate.py:kibo_plates see kibo_plates_fast
 scene tasks/kibo/plate.py:kibo_plates_fast a third of the plates on 1581 pictures: the larger ones and those over a light scene are found by their level, guard_levels
